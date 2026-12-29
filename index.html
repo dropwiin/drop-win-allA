@@ -192,15 +192,12 @@ html.dark #services .saas-card{background:#111827;border-color:#2e2150}
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preload" as="fetch" crossorigin href="https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json">
 <style>#africa #globe{opacity:0;transform:scale(.96);background:none!important;box-shadow:none!important;transition:opacity .9s ease,transform .9s ease}#africa #globe.ready{opacity:1;transform:none;box-shadow:0 0 55px 4px rgba(56,104,200,.45)!important}</style>
+<style>html:not(.dw-ready) body{visibility:hidden;animation:dwShow 0s 4s forwards}@keyframes dwShow{to{visibility:visible}}</style>
 </head>
 <body class="bg-[#F5F7F9] dark:bg-[#0B1120] text-[#101828] dark:text-gray-100 transition-colors duration-200">
     <!-- Session Splash (prevents flash/kick-back on page refresh) -->
-  <div id="session-splash" class="fixed inset-0 z-[70] hidden items-center justify-center bg-[#F5F7F9] dark:bg-[#0B1120]">
-    <div class="flex flex-col items-center gap-3">
-      <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMSIgeDI9IjEiIHkyPSIwIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGOTczMTYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGQjkyM0MiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgcng9IjQ0IiBmaWxsPSIjNzYxMkU4Ii8+PHBhdGggZD0iTTYyIDQwaDM2YTYyIDYyIDAgMDEwIDEyNEg2MnoiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyMiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxnIHRyYW5zZm9ybT0icm90YXRlKC0xOCAxMTggOTIpIj48cmVjdCB4PSI5MiIgeT0iNjgiIHdpZHRoPSI1NCIgaGVpZ2h0PSI1MCIgcng9IjciIGZpbGw9InVybCgjZykiLz48cmVjdCB4PSIxMTMiIHk9IjY4IiB3aWR0aD0iMTIiIGhlaWdodD0iNTAiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii44Ii8+PC9nPjxwYXRoIGQ9Ik0xOCA3OGg1ME0zMCAxMDJoNDhNMTggMTI2aDM4IiBzdHJva2U9IiNGQjkyM0MiIHN0cm9rZS13aWR0aD0iMTAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg==" alt="" class="shrink-0" style="width:2.875rem;height:auto">
-      <p class="text-xs font-semibold text-[#667085] dark:text-gray-400">Restauration de votre session…</p>
-    </div>
-  </div>
+  <div id="session-splash" class="fixed inset-0 z-[70] hidden items-center justify-center bg-[#F5F7F9] dark:bg-[#0B1120]"></div>
+
 
   <!-- =====================================================================
        PUBLIC LANDING PAGE (Style ColiSwift — DROP WIN All)
@@ -4083,5 +4080,6 @@ document.addEventListener('click',e=>{if(!panel.hidden&&!panel.contains(e.target
 }
 @media(max-width:360px){#landing-view nav a>span{display:none}}
 </style>
+<script>document.documentElement.classList.add('dw-ready');</script>
 </body>
 </html>
