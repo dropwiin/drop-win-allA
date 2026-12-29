@@ -3471,7 +3471,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       if (!sb) return showToast('Vérification non disponible en mode démo', 'info');
       const email = (document.getElementById('auth-email') && document.getElementById('auth-email').value.trim()) || (currentUser && currentUser.email);
       if (!email) return showToast('Entrez votre e-mail d’abord', 'error');
-      const { error } = await sb.auth.resend({ type: 'signup', email });
+      const { error } = await sb.auth.resend({ type: 'signup', email , options: { emailRedirectTo: window.location.origin + window.location.pathname }});
       if (error) return showToast(error.message, 'error');
       showToast('E-mail de confirmation renvoyé !', 'success');
     }
@@ -3599,7 +3599,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         }
         let res;
         if (authMode === 'signup') {
-          res = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName, phone: fullPhone() } } });
+          res = await sb.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + window.location.pathname, data: { full_name: fullName, phone: fullPhone() } } });
           if (res.error) throw res.error;
           if (!res.data.session) {
             closeAuthModal();
