@@ -485,12 +485,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           <!-- Global country selector -->
           <div class="relative hidden sm:block shrink-0">
             <select id="global-country-select" onchange="onGlobalCountryChange(this.value)" class="h-9 pl-3 pr-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-medium text-[#101828] dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-[#7612E8]/30 focus:border-[#7612E8] cursor-pointer">
-              <option value="ALL">Tous mes pays</option>
-              <option value="DR Congo">🇨🇩 DR Congo</option>
-              <option value="Cameroon">🇨🇲 Cameroon</option>
-              <option value="Congo">🇨🇬 Congo</option>
-              <option value="Côte d'Ivoire">🇨🇮 Côte d'Ivoire</option>
-            </select>
+              </select>
           </div>
 
           <!-- Global Search Trigger -->
@@ -808,11 +803,58 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     // DATA & CONSTANTS
     // =========================================================================
     const COUNTRIES = {
-      'Congo': { flag: '🇨🇬', label: 'Congo-Brazzaville' },
-      'DR Congo': { flag: '🇨🇩', label: 'DR Congo' },
-      'Cameroon': { flag: '🇨🇲', label: 'Cameroon' },
-      "Côte d'Ivoire": { flag: '🇨🇮', label: "Côte d'Ivoire" }
+      'Congo': { flag: '🇨🇬', label: 'Congo-Brazzaville', region: 'AF' },
+      'DR Congo': { flag: '🇨🇩', label: 'DR Congo', region: 'AF' },
+      'Cameroon': { flag: '🇨🇲', label: 'Cameroon', region: 'AF' },
+      "Côte d'Ivoire": { flag: '🇨🇮', label: "Côte d'Ivoire", region: 'AF' },
+      'Maroc': { flag: '🇲🇦', label: 'Maroc', region: 'AF' },
+      'Tunisie': { flag: '🇹🇳', label: 'Tunisie', region: 'AF' },
+      'Libye': { flag: '🇱🇾', label: 'Libye', region: 'AF' },
+      'Mauritanie': { flag: '🇲🇷', label: 'Mauritanie', region: 'AF' },
+      'Mali': { flag: '🇲🇱', label: 'Mali', region: 'AF' },
+      'Niger': { flag: '🇳🇪', label: 'Niger', region: 'AF' },
+      'Tchad': { flag: '🇹🇩', label: 'Tchad', region: 'AF' },
+      'Burkina Faso': { flag: '🇧🇫', label: 'Burkina Faso', region: 'AF' },
+      'Guinée': { flag: '🇬🇳', label: 'Guinée', region: 'AF' },
+      'Togo': { flag: '🇹🇬', label: 'Togo', region: 'AF' },
+      'Bénin': { flag: '🇧🇯', label: 'Bénin', region: 'AF' },
+      'Nigeria': { flag: '🇳🇬', label: 'Nigeria', region: 'AF' },
+      'Gabon': { flag: '🇬🇦', label: 'Gabon', region: 'AF' },
+      'Kenya': { flag: '🇰🇪', label: 'Kenya', region: 'AF' },
+      'Tanzanie': { flag: '🇹🇿', label: 'Tanzanie', region: 'AF' },
+      'Madagascar': { flag: '🇲🇬', label: 'Madagascar', region: 'AF' },
+      'Afrique du Sud': { flag: '🇿🇦', label: 'Afrique du Sud', region: 'AF' },
+      'Arabie saoudite': { flag: '🇸🇦', label: 'Arabie saoudite', region: 'ME' },
+      'Émirats arabes unis': { flag: '🇦🇪', label: 'Émirats arabes unis', region: 'ME' },
+      'Qatar': { flag: '🇶🇦', label: 'Qatar', region: 'ME' },
+      'Koweït': { flag: '🇰🇼', label: 'Koweït', region: 'ME' },
+      'Oman': { flag: '🇴🇲', label: 'Oman', region: 'ME' },
+      'Bahreïn': { flag: '🇧🇭', label: 'Bahreïn', region: 'ME' },
+      'Jordanie': { flag: '🇯🇴', label: 'Jordanie', region: 'ME' },
+      'Liban': { flag: '🇱🇧', label: 'Liban', region: 'ME' },
+      'Irak': { flag: '🇮🇶', label: 'Irak', region: 'ME' }
     };
+    const REGIONS = { ALL: 'Tous les pays', AF: 'Afrique', ME: 'Moyen-Orient' };
+    const inRegion = region => Object.keys(COUNTRIES).filter(k => region === 'ALL' || COUNTRIES[k].region === region);
+    function countryOptions(selected, allLabel) {
+      const opt = (v, t) => `<option value="${v}" ${selected === v ? 'selected' : ''}>${t}</option>`;
+      return opt('ALL', allLabel) + opt('AF', '🌍 Toute l’Afrique') + opt('ME', '🕌 Tout le Moyen-Orient') +
+        ['AF', 'ME'].map(g => `<optgroup label="${REGIONS[g]}">${inRegion(g).map(k => opt(k, COUNTRIES[k].flag + ' ' + COUNTRIES[k].label)).join('')}</optgroup>`).join('');
+    }
+    function setCountryFilter(v) {
+      state.country = v; state.globalCountry = v;
+      const sel = document.getElementById('global-country-select');
+      if (sel) sel.value = v;
+      renderMain();
+    }
+    function countryPanel() {
+      const v = state.country, region = REGIONS[v] ? v : COUNTRIES[v]?.region || 'ALL';
+      const tab = k => `<button type="button" onclick="setCountryFilter('${k}')" class="px-4 py-2 rounded-lg text-xs font-bold ${region === k ? 'bg-[#7612E8] text-white' : 'text-gray-500'}">${REGIONS[k]} <span class="opacity-70">${inRegion(k).length}</span></button>`;
+      const chip = k => `<button type="button" data-c="${escapeHtml(k)}" onclick="setCountryFilter(this.dataset.c)" class="flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold text-start ${v === k ? 'border-[#7612E8] bg-[#7612E8]/10 text-[#7612E8]' : 'border-gray-200 dark:border-gray-700'}"><span>${COUNTRIES[k].flag}</span><span class="truncate">${COUNTRIES[k].label}</span></button>`;
+      return `<div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 space-y-3">
+        <div class="flex flex-wrap gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800 w-fit">${tab('ALL')}${tab('AF')}${tab('ME')}</div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 max-h-52 overflow-y-auto">${inRegion(region).map(chip).join('')}</div></div>`;
+    }
 
     const CATEGORIES = ['Alimentation', 'Électronique', 'Mode', 'Beauté', 'Santé', 'Sport'];
 
@@ -1314,6 +1356,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    function fillGlobalCountries() {
+      const sel = document.getElementById('global-country-select');
+      if (sel) sel.innerHTML = countryOptions(state.country, 'Tous mes pays');
+    }
+
     function onGlobalCountryChange(val) {
       state.globalCountry = val;
       state.country = val;
@@ -1519,7 +1566,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       if (state.onlyPinned) list = list.filter(p => state.pinnedIds.includes(p.id));
       if (state.category !== 'ALL') list = list.filter(p => p.category === state.category);
       if (state.country !== 'ALL') {
-        list = list.filter(p => p.stockByCountry.some(s => s.country === state.country));
+        list = list.filter(p => p.stockByCountry.some(s => REGIONS[state.country] ? COUNTRIES[s.country]?.region === state.country : s.country === state.country));
       }
       if (state.search.trim()) {
         const q = state.search.trim().toLowerCase();
@@ -1620,6 +1667,8 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const products = getFilteredProducts();
       return `
         <div class="space-y-4">
+          ${countryPanel()}
+
           <!-- Filters Bar -->
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 shadow-xs space-y-3">
             <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -1635,8 +1684,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
               </div>
               <div class="md:col-span-2">
                 <select onchange="state.country=this.value; renderMain();" class="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/80 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#7612E8]/30 focus:border-[#7612E8] cursor-pointer">
-                  <option value="ALL" ${state.country==='ALL'?'selected':''}>Tous les pays</option>
-                  ${Object.keys(COUNTRIES).map(k => `<option value="${k}" ${state.country===k?'selected':''}>${COUNTRIES[k].flag} ${k}</option>`).join('')}
+                  ${countryOptions(state.country, 'Tous les pays')}
                 </select>
               </div>
               <div class="md:col-span-3">
@@ -3642,13 +3690,15 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
 
     function updateAuthUI() {
+      fillGlobalCountries();
       const adminBtn = document.getElementById('admin-shortcut');
       if (adminBtn) adminBtn.style.display = isAdmin() ? '' : 'none';
       const btn = document.getElementById('auth-status-btn');
       if (!btn) return;
+      btn.style.display = currentUser && !isAdmin() ? 'none' : '';
       if (currentUser) {
         btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 cursor-pointer';
-        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>${state.userRole==='admin'?'Admin · Live':'Live · Supabase'}</span>`;
+        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>Admin</span>`;
         const emailEl = document.querySelector('#sidebar .sidebar-label p.text-\\[11px\\]');
         const nameEl = document.querySelector('#sidebar .sidebar-label p.text-xs');
         if (emailEl) emailEl.textContent = currentUser.email;
