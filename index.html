@@ -13793,11 +13793,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       if (sb && currentUser) {
         const _cc = COUNTRY_CODES[_newLead.country];
         sb.from('leads').insert({ product_name: _newLead.product, seller_id: currentUser.id, customer_name: _newLead.name, phone: _newLead.phone, country_code: _cc, city: _newLead.city, quantity: _newLead.qty, total_price: _newLead.price, status: 'En attente' }).select('id').single().then(({ data, error }) => {
-          if (error) { console.warn(error); showToast('Non enregistré dans la base de données', 'error'); return; }
-          _newLead.dbId = data.id; saveState('leads', state.leads);
+          if (error) { console.warn(error); state.leads = state.leads.filter(x => x !== _newLead); saveState('leads', state.leads); renderMain(); openAppModal('Non enregistré dans la base de données', `<p class="text-xs break-words">${escapeHtml((error.code || '') + ' : ' + error.message)}</p>`); return; }
+          _newLead.dbId = data.id; saveState('leads', state.leads); showToast('Prospect ajouté !', 'success');
         });
       }
-      saveState('leads', state.leads); closeAppModal(); showToast('Prospect ajouté !', 'success'); renderMain();
+      saveState('leads', state.leads); closeAppModal(); if (!sb || !currentUser) showToast('Prospect ajouté !', 'success'); renderMain();
     }
 
     // 3. ORDERS (Commandes)
@@ -13865,16 +13865,16 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     function submitNewOrder(e) {
       e.preventDefault();
       const amt = Number(document.getElementById('no-amt').value) || 49;
-      const _newOrd = { id: '#' + Math.floor(24900 + Math.random()*99), customer: document.getElementById('no-cust').value, phone: '+225 00 00 00 00', city: document.getElementById('no-city').value, country: document.getElementById('no-country').value, product: document.getElementById('no-prod').value, amount: amt, profit: Number((amt*0.35).toFixed(2)), status: 'En attente', date: new Date().toISOString().slice(0,10), step: 1 };
+      const _newOrd = { id: '#' + Date.now().toString().slice(-8), customer: document.getElementById('no-cust').value, phone: '+225 00 00 00 00', city: document.getElementById('no-city').value, country: document.getElementById('no-country').value, product: document.getElementById('no-prod').value, amount: amt, profit: Number((amt*0.35).toFixed(2)), status: 'En attente', date: new Date().toISOString().slice(0,10), step: 1 };
       state.orders.unshift(_newOrd);
       if (sb && currentUser) {
         const _cc = COUNTRY_CODES[_newOrd.country];
         sb.from('orders').insert({ order_code: _newOrd.id, seller_id: currentUser.id, customer_name: _newOrd.customer, phone: _newOrd.phone, city: _newOrd.city, country_code: _cc, cod_amount: _newOrd.amount, status: 'En attente' }).select('id').single().then(({ data, error }) => {
-          if (error) { console.warn(error); showToast('Non enregistré dans la base de données', 'error'); return; }
-          _newOrd.dbId = data.id; saveState('orders', state.orders);
+          if (error) { console.warn(error); state.orders = state.orders.filter(x => x !== _newOrd); saveState('orders', state.orders); renderMain(); openAppModal('Non enregistré dans la base de données', `<p class="text-xs break-words">${escapeHtml((error.code || '') + ' : ' + error.message)}</p>`); return; }
+          _newOrd.dbId = data.id; saveState('orders', state.orders); showToast('Commande créée avec succès !', 'success');
         });
       }
-      saveState('orders', state.orders); closeAppModal(); showToast('Commande créée avec succès !', 'success'); renderMain();
+      saveState('orders', state.orders); closeAppModal(); if (!sb || !currentUser) showToast('Commande créée avec succès !', 'success'); renderMain();
     }
 
     // 4. PRODUCTS (Personal catalog)
