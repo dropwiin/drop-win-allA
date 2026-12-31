@@ -15422,7 +15422,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     renderSidebar();
     renderNotifications();
     renderMain();
-    initSupabaseSession();
+    // attendre que tous les scripts de la page soient charges avant de restaurer la session
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSupabaseSession);
+    else initSupabaseSession();
     updateLandingCalc();
   </script>
 <script>
