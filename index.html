@@ -14660,7 +14660,99 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     // =========================================================================
     // ADMIN: USER APPROVAL PANEL (Demandes d'inscription & Comptes)
     // =========================================================================
+    // ---- Compte d'un seller, vu par l'admin ----
+    async function openSellerAccount(sellerId) {
+      if (!isAdmin()) return;
+      const user = (state.adminUsers || []).find(u => u.id === sellerId);
+      if (!user) return;
+      const view = { user, leads: [], orders: [], loading: true, error: '' };
+      state.sellerView = view;
+      renderMain();
+      if (!sb) { view.error = 'Connexion à la base de données indisponible'; }
+      else {
+        const [l, o] = await Promise.all(['leads', 'orders'].map(t => sb.from(t).select('*').eq('seller_id', sellerId).order('created_at', { ascending: false })));
+        if (l.error || o.error) view.error = (l.error || o.error).message;
+        view.leads = (l.data || []).map(x => ({ ...x, dbId: x.id }));
+        view.orders = (o.data || []).map(x => ({ ...x, dbId: x.id }));
+      }
+      view.loading = false;
+      if (state.sellerView === view && state.route === 'admin-users') renderMain();
+    }
+    function closeSellerAccount() {
+      state.sellerView = null;
+      renderMain();
+    }
+    async function updateSellerStatus(table, id, st) {
+      const item = state.sellerView?.[table].find(x => String(x.dbId) === id);
+      if (await changeStatusAsAdmin(table, item, st)) { showToast(`Statut → ${st}`, 'success'); renderMain(); }
+    }
+    function openSellerItemModal(table, id) {
+      const item = state.sellerView?.[table].find(x => String(x.dbId) === id);
+      if (!isAdmin() || !item) return;
+      const cls = 'w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800';
+      const field = (label, fid, value, type = 'text') => `<div><label class="block font-semibold mb-1">${label}</label><input id="${fid}" type="${type}" ${type === 'number' ? 'step="any" min="0"' : ''} required value="${escapeHtml(String(value ?? ''))}" class="${cls}" /></div>`;
+      const current = countryName(item.country_code);
+      openAppModal(table === 'leads' ? 'Modifier le prospect' : 'Modifier la commande', `
+        <form onsubmit="saveSellerItem(event, '${table}', '${id}')" class="space-y-3 text-xs">
+          ${field('Nom du client', 'si-name', item.customer_name)}
+          ${field('Téléphone', 'si-phone', item.phone)}
+          <div><label class="block font-semibold mb-1">Pays</label><select id="si-country" class="${cls}">${Object.keys(COUNTRIES).map(c => `<option value="${escapeHtml(c)}" ${c === current ? 'selected' : ''}>${COUNTRIES[c].flag} ${COUNTRIES[c].label}</option>`).join('')}</select></div>
+          ${field('Ville', 'si-city', item.city)}
+          ${table === 'leads'
+            ? field('Quantité', 'si-qty', item.quantity, 'number') + field('Total', 'si-amount', item.total_price, 'number')
+            : field('Montant COD', 'si-amount', item.cod_amount, 'number')}
+          <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeAppModal()" class="px-4 h-9 rounded-lg border border-gray-200 dark:border-gray-700 font-semibold">Annuler</button><button type="submit" class="px-4 h-9 rounded-lg bg-[#7612E8] text-white font-semibold">Enregistrer</button></div>
+        </form>`);
+    }
+    async function saveSellerItem(e, table, id) {
+      e.preventDefault();
+      const item = state.sellerView?.[table].find(x => String(x.dbId) === id);
+      if (!isAdmin() || !item || !sb) return;
+      const val = f => document.getElementById(f).value.trim();
+      const changes = { customer_name: val('si-name'), phone: val('si-phone'), city: val('si-city'), country_code: COUNTRY_CODES[val('si-country')] };
+      if (table === 'leads') { changes.quantity = Number(val('si-qty')); changes.total_price = Number(val('si-amount')); }
+      else changes.cod_amount = Number(val('si-amount'));
+      const { data, error } = await sb.from(table).update(changes).eq('id', item.dbId).select('id');
+      if (error || !data || !data.length) { console.warn(error); return showToast('Modification non enregistrée', 'error'); }
+      Object.assign(item, changes);
+      closeAppModal(); showToast('Modifications enregistrées', 'success'); renderMain();
+    }
+    function renderSellerAccountPage() {
+      const { user, leads, orders, loading, error } = state.sellerView;
+      const table = (key, title, rows, statuses) => `
+        <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden overflow-x-auto">
+          <h2 class="text-sm font-bold px-4 py-3">${title} (${rows.length})</h2>
+          <table class="w-full text-xs min-w-[720px]">
+            <thead class="bg-gray-50 dark:bg-gray-800/60 text-[11px] font-bold uppercase text-gray-400">
+              <tr><th class="text-left px-4 py-3">Client</th><th class="text-left px-4 py-3">Ville / Pays</th><th class="text-right px-4 py-3">Montant</th><th class="text-left px-4 py-3">Statut</th><th class="text-right px-4 py-3">Action</th></tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+              ${rows.length ? rows.map(r => {
+                const country = countryName(r.country_code);
+                const status = r.status === 'Nouveau' ? 'En attente' : r.status;
+                return `
+                <tr>
+                  <td class="px-4 py-3"><p class="font-semibold">${escapeHtml(r.customer_name || '')}</p><p class="text-[11px] text-gray-400">${escapeHtml(r.phone || '')}</p></td>
+                  <td class="px-4 py-3">${COUNTRIES[country]?.flag || '🌍'} ${escapeHtml(r.city || '')} · ${escapeHtml(country || '')}</td>
+                  <td class="px-4 py-3 text-right font-bold">${fmtPrice(Number(key === 'leads' ? r.total_price : r.cod_amount) || 0)}</td>
+                  <td class="px-4 py-3"><select onchange="updateSellerStatus('${key}', '${r.dbId}', this.value)" class="h-8 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">${statuses.map(st => `<option ${status === st ? 'selected' : ''}>${st}</option>`).join('')}</select></td>
+                  <td class="px-4 py-3 text-right"><button type="button" onclick="openSellerItemModal('${key}', '${r.dbId}')" class="px-3 h-8 rounded-lg border border-gray-200 dark:border-gray-700 font-semibold">Modifier</button></td>
+                </tr>`;
+              }).join('') : `<tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">Aucune donnée.</td></tr>`}
+            </tbody>
+          </table>
+        </div>`;
+      return `
+        <div class="space-y-5 animate-fade-in">
+          ${pageHeader('Compte de ' + escapeHtml(user.full_name || 'Vendeur'), escapeHtml(user.email || '') + (user.phone ? ' · ' + escapeHtml(user.phone) : '') + ' · Solde : ' + fmtPrice(Number(user.wallet_balance) || 0), `<button type="button" onclick="closeSellerAccount()" class="px-4 h-9 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold">← Retour aux comptes</button>`)}
+          ${loading ? '<p class="text-xs text-gray-400">Chargement...</p>'
+            : error ? `<p class="text-xs text-red-600">${escapeHtml(error)}</p>`
+            : table('leads', 'Prospects', leads, LEAD_STATUSES) + table('orders', 'Commandes', orders, ORDER_STATUSES)}
+        </div>`;
+    }
+
     function renderAdminUsersPage() {
+      if (state.sellerView) return renderSellerAccountPage();
       const users = state.adminUsers || [];
       const pending = users.filter(u => u.status === 'pending').length;
       const approved = users.filter(u => u.status === 'approved').length;
@@ -14732,6 +14824,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${u.status==='approved'?'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300':u.status==='rejected'?'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300':'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}">${stText}</span>
                       </td>
                       <td class="px-4 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                        <button type="button" onclick="openSellerAccount('${u.id}')" class="px-3 h-8 rounded-lg bg-[#7612E8] hover:bg-[#5E0EC0] text-white font-semibold transition">Entrer →</button>
                         ${u.status !== 'approved' ? `<button type="button" onclick="adminSetUserStatus('${u.id}', 'approved')" class="px-3 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition">✓ Accepter</button>` : ''}
                         ${u.status !== 'rejected' ? `<button type="button" onclick="adminSetUserStatus('${u.id}', 'rejected')" class="px-3 h-8 rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 font-semibold transition">✕ Refuser</button>` : ''}
                       </td>
