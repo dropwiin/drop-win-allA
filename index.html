@@ -13523,6 +13523,8 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         'En étude': 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
         'Devis prêt': 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
         'Collecté': 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300',
+        'En attente': 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+        'Reporté': 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
         'Nouveau': 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
         'Actif': 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
         'Injoignable': 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
@@ -13698,6 +13700,24 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         </div>`;
     }
 
+    // Statuts : seul l'admin peut les changer
+    const LEAD_STATUSES = ['En attente','Reporté','Confirmé','Livré','Injoignable','Annulé'];
+    const ORDER_STATUSES = ['En attente','Reporté','Confirmée','En préparation','En livraison','Livrée','Retournée'];
+    async function changeStatusAsAdmin(table, item, st) {
+      if (!isAdmin() || !item) return false;
+      if (sb && item.dbId) {
+        const { data, error } = await sb.from(table).update({ status: st }).eq('id', item.dbId).select('id');
+        if (error || !data || !data.length) {
+          console.warn('Status update failed:', error);
+          showToast('Statut non enregistré dans la base de données', 'error');
+          renderMain();
+          return false;
+        }
+      }
+      item.status = st;
+      return true;
+    }
+
     // 2. LEADS (Prospects)
     function renderLeadsPage() {
       const list = state.leads.filter(l =>
@@ -13710,7 +13730,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-between">
             <input type="text" value="${escapeHtml(state.leadSearch)}" oninput="state.leadSearch=this.value; renderMain();" placeholder="Rechercher un nom ou produit..." class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-[#7612E8]/30" />
             <div class="flex flex-wrap gap-1.5">
-              ${['ALL','Nouveau','Confirmé','Injoignable','Annulé'].map(f => `<button type="button" onclick="state.leadFilter='${f}'; renderMain();" class="px-3 h-8 rounded-lg text-xs font-semibold transition ${state.leadFilter===f?'bg-[#7612E8] text-white':'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}">${f==='ALL'?'Tous':f}</button>`).join('')}
+              ${['ALL', ...LEAD_STATUSES].map(f => `<button type="button" onclick="state.leadFilter='${f}'; renderMain();" class="px-3 h-8 rounded-lg text-xs font-semibold transition ${state.leadFilter===f?'bg-[#7612E8] text-white':'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}">${f==='ALL'?'Tous':f}</button>`).join('')}
             </div>
           </div>
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden overflow-x-auto">
@@ -13728,9 +13748,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
                     <td class="px-4 py-3 text-center font-semibold">${l.qty}</td>
                     <td class="px-4 py-3 text-right font-bold">${fmtPrice(l.price)}</td>
                     <td class="px-4 py-3">
-                      <select onchange="updateLeadStatus('${l.id}', this.value)" class="h-8 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">
-                        ${['Nouveau','Confirmé','Injoignable','Annulé'].map(st => `<option ${l.status===st?'selected':''}>${st}</option>`).join('')}
-                      </select>
+                      ${isAdmin() ? `<select onchange="updateLeadStatus('${l.id}', this.value)" class="h-8 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">
+                        ${LEAD_STATUSES.map(st => `<option ${l.status===st?'selected':''}>${st}</option>`).join('')}
+                      </select>` : statusBadge(l.status)}
                     </td>
                   </tr>`).join('')}
               </tbody>
@@ -13738,9 +13758,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           </div>
         </div>`;
     }
-    function updateLeadStatus(id, st) {
+    async function updateLeadStatus(id, st) {
       const l = state.leads.find(x => x.id === id);
-      if (l) { l.status = st; saveState('leads', state.leads); showToast(`Prospect ${id} → ${st}`, 'success'); }
+      if (await changeStatusAsAdmin('leads', l, st)) { saveState('leads', state.leads); showToast(`Prospect ${id} → ${st}`, 'success'); renderMain(); }
     }
     function openNewLeadModal() {
       openAppModal('Ajouter un prospect', `
@@ -13761,11 +13781,14 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
     function submitNewLead(e) {
       e.preventDefault();
-      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value, product: document.getElementById('nl-prod').value, qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'Nouveau' };
+      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value, product: document.getElementById('nl-prod').value, qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
       state.leads.unshift(_newLead);
       if (sb && currentUser) {
         const _cc = { "Côte d'Ivoire": 'CI', 'Cameroon': 'CM', 'Congo': 'CG', 'DR Congo': 'CD' }[_newLead.country] || 'CI';
-        sb.from('leads').insert({ seller_id: currentUser.id, customer_name: _newLead.name, phone: _newLead.phone, country_code: _cc, city: _newLead.city, quantity: _newLead.qty, total_price: _newLead.price, status: 'Nouveau' }).then(()=>{});
+        sb.from('leads').insert({ seller_id: currentUser.id, customer_name: _newLead.name, phone: _newLead.phone, country_code: _cc, city: _newLead.city, quantity: _newLead.qty, total_price: _newLead.price, status: 'En attente' }).select('id').single().then(({ data, error }) => {
+          if (error) { console.warn(error); showToast('Non enregistré dans la base de données', 'error'); return; }
+          _newLead.dbId = data.id; saveState('leads', state.leads);
+        });
       }
       saveState('leads', state.leads); closeAppModal(); showToast('Prospect ajouté !', 'success'); renderMain();
     }
@@ -13782,7 +13805,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-between">
             <input type="text" value="${escapeHtml(state.orderSearch)}" oninput="state.orderSearch=this.value; renderMain();" placeholder="Rechercher #ID ou client..." class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-[#7612E8]/30" />
             <div class="flex flex-wrap gap-1.5">
-              ${['ALL','Confirmée','En préparation','En livraison','Livrée','Retournée'].map(f => `<button type="button" onclick="state.orderFilter='${f}'; renderMain();" class="px-3 h-8 rounded-lg text-xs font-semibold transition ${state.orderFilter===f?'bg-[#7612E8] text-white':'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}">${f==='ALL'?'Toutes':f}</button>`).join('')}
+              ${['ALL', ...ORDER_STATUSES].map(f => `<button type="button" onclick="state.orderFilter='${f}'; renderMain();" class="px-3 h-8 rounded-lg text-xs font-semibold transition ${state.orderFilter===f?'bg-[#7612E8] text-white':'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}">${f==='ALL'?'Toutes':f}</button>`).join('')}
             </div>
           </div>
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden overflow-x-auto">
@@ -13800,9 +13823,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
                     <td class="px-4 py-3 text-right font-bold">${fmtPrice(o.amount)}</td>
                     <td class="px-4 py-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">+${fmtPrice(o.profit)}</td>
                     <td class="px-4 py-3">
-                      <select onchange="updateOrderStatus('${o.id}', this.value)" class="h-8 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">
-                        ${['Confirmée','En préparation','En livraison','Livrée','Retournée'].map(st => `<option ${o.status===st?'selected':''}>${st}</option>`).join('')}
-                      </select>
+                      ${isAdmin() ? `<select onchange="updateOrderStatus('${o.id}', this.value)" class="h-8 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">
+                        ${ORDER_STATUSES.map(st => `<option ${o.status===st?'selected':''}>${st}</option>`).join('')}
+                      </select>` : statusBadge(o.status)}
                     </td>
                   </tr>`).join('')}
               </tbody>
@@ -13810,9 +13833,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           </div>
         </div>`;
     }
-    function updateOrderStatus(id, st) {
+    async function updateOrderStatus(id, st) {
       const o = state.orders.find(x => x.id === id);
-      if (o) { o.status = st; saveState('orders', state.orders); showToast(`Commande ${id} mise à jour → ${st}`, 'success'); }
+      if (await changeStatusAsAdmin('orders', o, st)) { saveState('orders', state.orders); showToast(`Commande ${id} mise à jour → ${st}`, 'success'); renderMain(); }
     }
     function openNewOrderModal() {
       openAppModal('Créer une commande COD', `
@@ -13830,11 +13853,14 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     function submitNewOrder(e) {
       e.preventDefault();
       const amt = Number(document.getElementById('no-amt').value) || 49;
-      const _newOrd = { id: '#' + Math.floor(24900 + Math.random()*99), customer: document.getElementById('no-cust').value, phone: '+225 00 00 00 00', city: document.getElementById('no-city').value, country: document.getElementById('no-country').value, product: document.getElementById('no-prod').value, amount: amt, profit: Number((amt*0.35).toFixed(2)), status: 'Confirmée', date: new Date().toISOString().slice(0,10), step: 1 };
+      const _newOrd = { id: '#' + Math.floor(24900 + Math.random()*99), customer: document.getElementById('no-cust').value, phone: '+225 00 00 00 00', city: document.getElementById('no-city').value, country: document.getElementById('no-country').value, product: document.getElementById('no-prod').value, amount: amt, profit: Number((amt*0.35).toFixed(2)), status: 'En attente', date: new Date().toISOString().slice(0,10), step: 1 };
       state.orders.unshift(_newOrd);
       if (sb && currentUser) {
         const _cc = { "Côte d'Ivoire": 'CI', 'Cameroon': 'CM', 'Congo': 'CG', 'DR Congo': 'CD' }[_newOrd.country] || 'CI';
-        sb.from('orders').insert({ order_code: _newOrd.id, seller_id: currentUser.id, customer_name: _newOrd.customer, phone: _newOrd.phone, city: _newOrd.city, country_code: _cc, cod_amount: _newOrd.amount, status: 'Confirmée' }).then(()=>{});
+        sb.from('orders').insert({ order_code: _newOrd.id, seller_id: currentUser.id, customer_name: _newOrd.customer, phone: _newOrd.phone, city: _newOrd.city, country_code: _cc, cod_amount: _newOrd.amount, status: 'En attente' }).select('id').single().then(({ data, error }) => {
+          if (error) { console.warn(error); showToast('Non enregistré dans la base de données', 'error'); return; }
+          _newOrd.dbId = data.id; saveState('orders', state.orders);
+        });
       }
       saveState('orders', state.orders); closeAppModal(); showToast('Commande créée avec succès !', 'success'); renderMain();
     }
@@ -15112,11 +15138,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
 
         const { data: leadsData } = await sb.from('leads').select('*').order('created_at', { ascending: false });
         if (leadsData && leadsData.length) {
-          state.leads = leadsData.map(l => ({ id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: l.country_code, city: l.city, product: 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status }));
+          state.leads = leadsData.map(l => ({ dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: l.country_code, city: l.city, product: 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
         }
         const { data: ordersData } = await sb.from('orders').select('*').order('created_at', { ascending: false });
         if (ordersData && ordersData.length) {
-          state.orders = ordersData.map(o => ({ id: o.order_code, customer: o.customer_name, phone: o.phone, city: o.city, country: o.country_code, product: 'Commande COD', amount: Number(o.cod_amount), profit: Number((o.cod_amount - o.cession_cost - o.shipping_cost).toFixed(2)), status: o.status, date: (o.created_at||'').slice(0,10), step: 1 }));
+          state.orders = ordersData.map(o => ({ dbId: o.id, id: o.order_code, customer: o.customer_name, phone: o.phone, city: o.city, country: o.country_code, product: 'Commande COD', amount: Number(o.cod_amount), profit: Number((o.cod_amount - o.cession_cost - o.shipping_cost).toFixed(2)), status: o.status, date: (o.created_at||'').slice(0,10), step: 1 }));
         }
         const { data: srcData } = await sb.from('sourcing_requests').select('*').order('created_at', { ascending: false });
         if (srcData && srcData.length) {
