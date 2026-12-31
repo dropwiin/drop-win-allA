@@ -15281,7 +15281,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         } else {
           renderMain();
         }
-      } catch (e) { console.warn('Sync warning:', e); }
+      } catch (e) {
+        console.warn('Sync warning:', e);
+        // une erreur de chargement ne doit pas renvoyer un utilisateur connecte a l'accueil
+        if (shouldRoute && hasAccess()) { closeAuthModal(); enterDashboard(); }
+      }
     }
 
     // Le seller voit les changements de statut faits par l'admin
