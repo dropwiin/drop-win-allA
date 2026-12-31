@@ -13769,26 +13769,81 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const l = state.leads.find(x => x.id === id);
       if (await changeStatusAsAdmin('leads', l, st)) { saveState('leads', state.leads); showToast(`Prospect ${id} → ${st}`, 'success'); renderMain(); }
     }
+    const DW_CITIES = {
+      'Congo': 'Brazzaville,Pointe-Noire,Dolisie,Nkayi,Ouesso,Owando',
+      'DR Congo': 'Kinshasa,Lubumbashi,Kolwezi,Likasi,Mbuji-Mayi,Kananga,Kisangani,Goma,Bukavu,Matadi,Boma',
+      'Cameroon': 'Douala,Yaoundé,Bafoussam,Bamenda,Garoua,Maroua,Ngaoundéré,Kribi,Limbé,Buéa,Bertoua',
+      "Côte d'Ivoire": 'Abidjan,Bouaké,Daloa,Yamoussoukro,San-Pédro,Korhogo,Man,Gagnoa',
+      'Maroc': "Casablanca,Rabat,Salé,Fès,Marrakech,Tanger,Agadir,Meknès,Oujda,Kénitra,Tétouan,Safi,Mohammedia,Khouribga,El Jadida,Béni Mellal,Nador,Taza,Settat,Berrechid,Khémisset,Inezgane,Aït Melloul,Dcheira,Ksar El Kébir,Larache,Guelmim,Berkane,Khénifra,Taourirt,Bouskoura,Fquih Ben Salah,Dar Bouazza,Oued Zem,El Kelâa des Sraghna,Sidi Slimane,Sidi Kacem,Errachidia,Guercif,Ouarzazate,Tiznit,Taroudant,Essaouira,Ouazzane,Sefrou,Youssoufia,Martil,M'diq,Fnideq,Chefchaouen,Al Hoceïma,Asilah,Témara,Skhirat,Benslimane,Bouznika,Médiouna,Deroua,Azemmour,Sidi Bennour,Ben Guerir,Azrou,Midelt,Ifrane,Kasba Tadla,Souk El Arbaa,Mechra Bel Ksiri,Tiflet,Zagora,Tinghir,Biougra,Oulad Teima,Sidi Ifni,Tan-Tan,Smara,Laâyoune,Boujdour,Dakhla",
+      'Tunisie': 'Tunis,Sfax,Sousse,Kairouan,Bizerte,Gabès,Ariana,Ben Arous,Manouba,Nabeul,Monastir,Mahdia,Gafsa,Médenine',
+      'Libye': 'Tripoli,Benghazi,Misrata,Zawiya,Al Khoms,Zliten,Sabratha,Surman,Zuwara,Gharyan,Tarhuna,Bani Walid,Msallata,Janzour,Tajoura,Sirte,Ajdabiya,Al Bayda,Derna,Tobrouk,Al Marj,Shahat,Brega,Ras Lanuf,Sabha,Ubari,Murzuq,Ghat,Ghadames,Nalut,Yafran,Zintan,Kufra,Hun,Waddan,Brak',
+      'Mauritanie': 'Nouakchott,Nouadhibou,Rosso,Kaédi,Kiffa,Zouérat,Atar',
+      'Mali': 'Bamako,Sikasso,Ségou,Mopti,Kayes,Koutiala,Gao',
+      'Niger': 'Niamey,Zinder,Maradi,Agadez,Tahoua,Dosso',
+      'Tchad': "N'Djamena,Moundou,Sarh,Abéché,Kélo",
+      'Burkina Faso': 'Ouagadougou,Bobo-Dioulasso,Koudougou,Banfora,Ouahigouya',
+      'Guinée': 'Conakry,Nzérékoré,Kankan,Kindia,Labé',
+      'Togo': 'Lomé,Sokodé,Kara,Kpalimé,Atakpamé',
+      'Bénin': 'Cotonou,Porto-Novo,Abomey-Calavi,Parakou,Bohicon,Djougou',
+      'Nigeria': 'Lagos,Abuja,Kano,Ibadan,Port Harcourt,Benin City,Kaduna,Enugu',
+      'Gabon': 'Libreville,Port-Gentil,Franceville,Oyem,Moanda',
+      'Kenya': 'Nairobi,Mombasa,Kisumu,Nakuru,Eldoret,Thika',
+      'Tanzanie': 'Dar es Salaam,Dodoma,Mwanza,Arusha,Mbeya,Zanzibar,Morogoro',
+      'Madagascar': 'Antananarivo,Toamasina,Antsirabe,Mahajanga,Fianarantsoa,Toliara,Antsiranana',
+      'Afrique du Sud': 'Johannesburg,Le Cap,Durban,Pretoria,Gqeberha,Bloemfontein,Soweto',
+      'Arabie saoudite': 'Riyad,Djeddah,La Mecque,Médine,Dammam,Khobar,Dhahran,Taïf,Tabuk,Buraydah,Unaizah,Khamis Mushait,Abha,Hail,Najran,Jazan,Jubail,Yanbu,Al Ahsa,Hofuf,Qatif,Al Kharj,Hafar Al-Batin,Al Bahah,Arar,Sakaka,Al Majmaah,Al Zulfi,Al Dawadmi,Bisha,Al Qunfudhah,Rabigh,Ras Tanura,Khafji,Al Ula,Wadi Al Dawasir,Sharurah',
+      'Émirats arabes unis': 'Dubaï,Abu Dhabi,Sharjah,Ajman,Al Ain,Ras Al Khaimah,Fujairah,Umm Al Quwain,Khor Fakkan,Kalba,Dibba,Madinat Zayed,Ruwais',
+      'Qatar': 'Doha,Al Rayyan,Al Wakrah,Al Khor,Umm Salal,Lusail,Al Daayen,Al Shamal,Al Shahaniya,Mesaieed,Dukhan',
+      'Koweït': 'Koweït City,Hawalli,Salmiya,Farwaniya,Jahra,Ahmadi,Fahaheel,Mangaf,Fintas,Mahboula,Sabah Al Salem,Mubarak Al-Kabeer,Jabriya,Khaitan,Jleeb Al-Shuyoukh,Abu Halifa,Sulaibikhat,Sabah Al Ahmad',
+      'Oman': 'Mascate,Seeb,Bawshar,Mutrah,Salalah,Sohar,Nizwa,Sur,Ibri,Barka,Rustaq,Saham,Al Buraimi,Ibra,Khasab,Duqm,Suwayq,Al Khaburah,Shinas,Liwa,Samail,Bahla',
+      'Bahreïn': "Manama,Muharraq,Riffa,Hamad Town,Isa Town,Sitra,Budaiya,Jidhafs,A'ali,Hidd,Sanabis,Zallaq",
+      'Jordanie': 'Amman,Zarqa,Irbid,Aqaba,Salt,Madaba,Mafraq,Jerash,Karak',
+      'Liban': 'Beyrouth,Tripoli,Saïda,Tyr,Jounieh,Zahlé,Baalbek,Byblos,Batroun,Nabatieh,Aley,Baabda,Bint Jbeil,Marjayoun,Hasbaya,Rachaya,Halba,Zgharta,Amioun,Bcharré,Hermel,Chtaura,Antélias,Dbayeh,Hazmieh,Choueifat,Broummana,Bikfaya,Damour,Jezzine,Anjar,Minieh',
+      'Irak': 'Bagdad,Bassora,Mossoul,Erbil,Najaf,Kerbala,Kirkouk,Souleimaniye,Nassiriya,Duhok',
+    };
+    function fillLeadCities() {
+      const list = (DW_CITIES[document.getElementById('nl-country').value] || '').split(',').filter(Boolean);
+      const sel = document.getElementById('nl-city');
+      sel.innerHTML = '<option value="">Ville</option>' + list.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('') + '<option value="__other">Autre ville…</option>';
+      toggleOtherCity();
+    }
+    function toggleOtherCity() {
+      const other = document.getElementById('nl-city-other');
+      const on = document.getElementById('nl-city').value === '__other';
+      other.classList.toggle('hidden', !on);
+      other.required = on;
+    }
+    function leadProductOptions() {
+      const mine = INITIAL_PRODUCTS.filter(p => state.adoptions[p.id]);
+      return `<option value="">${mine.length ? 'Choisir un produit' : 'Aucun produit importé'}</option>` + mine.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title)}</option>`).join('');
+    }
+    function showLeadSku() {
+      const p = INITIAL_PRODUCTS.find(x => x.id === document.getElementById('nl-prod').value);
+      document.getElementById('nl-sku').textContent = p ? 'SKU : ' + p.sku : '';
+    }
     function openNewLeadModal() {
       openAppModal('Ajouter un prospect', `
         <form onsubmit="submitNewLead(event)" class="space-y-3 text-xs">
           <input id="nl-name" required placeholder="Nom complet du client" class="w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" />
           <input id="nl-phone" required placeholder="Téléphone (ex: +225 ...)" class="w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" />
           <div class="grid grid-cols-2 gap-3">
-            <select id="nl-country" class="h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">${Object.keys(COUNTRIES).map(c => `<option>${c}</option>`).join('')}</select>
-            <input id="nl-city" required placeholder="Ville" class="h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" />
+            <select id="nl-country" onchange="fillLeadCities()" class="h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">${Object.keys(COUNTRIES).map(c => `<option>${c}</option>`).join('')}</select>
+            <select id="nl-city" required onchange="toggleOtherCity()" class="w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800"></select>
           </div>
-          <input id="nl-prod" required placeholder="Produit" class="w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" />
+          <input id="nl-city-other" placeholder="Nom de la ville" class="hidden w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" />
+          <select id="nl-prod" required onchange="showLeadSku()" class="w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">${leadProductOptions()}</select>
+          <p id="nl-sku" dir="ltr" class="font-bold text-[#7612E8]"></p>
           <div class="grid grid-cols-2 gap-3">
             <input id="nl-qty" type="number" min="1" value="1" class="h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" />
             <input id="nl-price" type="number" step="0.01" min="1" value="45" class="h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" />
           </div>
           <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeAppModal()" class="px-4 h-9 rounded-lg border border-gray-200 dark:border-gray-700 font-semibold">Annuler</button><button type="submit" class="px-4 h-9 rounded-lg bg-[#7612E8] text-white font-semibold">Ajouter</button></div>
         </form>`);
+      fillLeadCities();
     }
     function submitNewLead(e) {
       e.preventDefault();
-      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value, product: document.getElementById('nl-prod').value, qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
+      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value === '__other' ? document.getElementById('nl-city-other').value.trim() : document.getElementById('nl-city').value, product: (p => p ? `${p.title} — SKU : ${p.sku}` : '')(INITIAL_PRODUCTS.find(x => x.id === document.getElementById('nl-prod').value)), qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
       state.leads.unshift(_newLead);
       if (sb && currentUser) {
         const _cc = COUNTRY_CODES[_newLead.country];
