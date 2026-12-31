@@ -14751,7 +14751,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
                 const status = r.status === 'Nouveau' ? 'En attente' : r.status;
                 return `
                 <tr>
-                  <td class="px-4 py-3"><p class="font-semibold">${escapeHtml(r.customer_name || '')}</p><p class="text-[11px] text-gray-400">${escapeHtml(r.phone || '')}</p>${r.product_name ? `<p class="text-[11px] font-semibold text-[#7612E8]">${escapeHtml(r.product_name)}</p>` : ''}</td>
+                  <td class="px-4 py-3"><p class="font-semibold">${escapeHtml(r.customer_name || '')}</p><p class="text-[11px] text-gray-400">${escapeHtml(r.phone || '')}</p>${r.product_name ? `<p class="text-[11px] font-semibold text-[#7612E8]">${escapeHtml(r.product_name)}</p>` : ''}<p class="text-[11px] text-gray-400">${r.quantity ? `Qté : ${escapeHtml(String(r.quantity))} · ` : ''}${escapeHtml((r.created_at || '').slice(0, 10))}</p></td>
                   <td class="px-4 py-3">${COUNTRIES[country]?.flag || '🌍'} ${escapeHtml(r.city || '')} · ${escapeHtml(country || '')}</td>
                   <td class="px-4 py-3 text-right font-bold">${fmtPrice(Number(key === 'leads' ? r.total_price : r.cod_amount) || 0)}</td>
                   <td class="px-4 py-3"><select onchange="updateSellerStatus('${key}', '${r.dbId}', this.value)" class="h-8 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">${statuses.map(st => `<option ${status === st ? 'selected' : ''}>${st}</option>`).join('')}</select></td>
