@@ -13733,6 +13733,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
     function renderLeadsPage() {
       const list = state.leads.filter(l =>
+        (!isAdmin() || !state.adminSellerFilter || l.sellerId === state.adminSellerFilter) &&
         (state.leadFilter === 'ALL' || l.status === state.leadFilter) &&
         (!state.leadSearch.trim() || l.name.toLowerCase().includes(state.leadSearch.toLowerCase()) || l.product.toLowerCase().includes(state.leadSearch.toLowerCase()))
       );
@@ -13741,6 +13742,10 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           ${pageHeader('Prospects', 'Gérez les leads entrants et suivez leur confirmation téléphonique', `<button type="button" onclick="openNewLeadModal()" class="px-4 h-9 rounded-xl bg-[#7612E8] hover:bg-[#5E0EC0] text-white text-xs font-semibold transition">+ Nouveau prospect</button>`)}
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-between">
             <input type="text" value="${escapeHtml(state.leadSearch)}" oninput="state.leadSearch=this.value; renderMain();" placeholder="Rechercher un nom ou produit..." class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-[#7612E8]/30" />
+            ${isAdmin() ? `<select onchange="state.adminSellerFilter=this.value; renderMain();" aria-label="Filtrer par seller" class="h-9 px-3 rounded-xl border border-[#7612E8] bg-gray-50 dark:bg-gray-800 text-xs font-bold w-full sm:w-64">
+              <option value="">Tous les sellers (${state.leads.length})</option>
+              ${(state.adminUsers || []).filter(u => u.id !== currentUser.id).map(u => `<option value="${u.id}" ${state.adminSellerFilter === u.id ? 'selected' : ''}>${escapeHtml(u.full_name || u.email)} (${state.leads.filter(l => l.sellerId === u.id).length})</option>`).join('')}
+            </select>` : ''}
             <div class="flex flex-wrap gap-1.5">
               ${['ALL', ...LEAD_STATUSES].map(f => `<button type="button" onclick="state.leadFilter='${f}'; renderMain();" class="px-3 h-8 rounded-lg text-xs font-semibold transition ${state.leadFilter===f?'bg-[#7612E8] text-white':'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}">${f==='ALL'?'Tous':f}</button>`).join('')}
             </div>
@@ -14728,6 +14733,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const view = { user, leads: [], orders: [], imports: [], sourcing: [], tickets: [], loading: true, error: '' };
       state.route = 'admin-users';
       state.sellerView = view;
+      state.adminSellerFilter = sellerId; // Prospects affiche uniquement ce seller
       renderMain();
       if (!sb) { view.error = 'Connexion à la base de données indisponible'; }
       else {
@@ -14749,6 +14755,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
     function closeSellerAccount() {
       state.sellerView = null;
+      state.adminSellerFilter = '';
       renderMain();
     }
     async function updateSellerStatus(table, id, st) {
