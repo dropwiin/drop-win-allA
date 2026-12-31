@@ -13726,6 +13726,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
 
     // 2. LEADS (Prospects)
+    function sellerName(id) {
+      if (!id || id === currentUser?.id) return 'Moi (admin)';
+      const u = (state.adminUsers || []).find(x => x.id === id);
+      return u ? (u.full_name || u.email) : 'Inconnu';
+    }
     function renderLeadsPage() {
       const list = state.leads.filter(l =>
         (state.leadFilter === 'ALL' || l.status === state.leadFilter) &&
@@ -13743,12 +13748,12 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden overflow-x-auto">
             <table class="w-full text-xs min-w-[760px]">
               <thead class="bg-gray-50 dark:bg-gray-800/60 text-[11px] font-bold uppercase text-gray-400">
-                <tr><th class="text-left px-4 py-3">ID</th><th class="text-left px-4 py-3">Client</th><th class="text-left px-4 py-3">Ville / Pays</th><th class="text-left px-4 py-3">Produit</th><th class="text-center px-4 py-3">Qté</th><th class="text-right px-4 py-3">Total</th><th class="text-left px-4 py-3">Statut</th></tr>
+                <tr><th class="text-left px-4 py-3">ID</th>${isAdmin() ? '<th class="text-left px-4 py-3">Seller</th>' : ''}<th class="text-left px-4 py-3">Client</th><th class="text-left px-4 py-3">Ville / Pays</th><th class="text-left px-4 py-3">Produit</th><th class="text-center px-4 py-3">Qté</th><th class="text-right px-4 py-3">Total</th><th class="text-left px-4 py-3">Statut</th></tr>
               </thead>
               <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                 ${list.map(l => `
                   <tr>
-                    <td class="px-4 py-3 font-mono font-semibold">${l.id}</td>
+                    <td class="px-4 py-3 font-mono font-semibold">${l.id}</td>${isAdmin() ? `<td class="px-4 py-3 font-semibold text-[#7612E8] dark:text-purple-300">${escapeHtml(sellerName(l.sellerId))}</td>` : ''}
                     <td class="px-4 py-3"><p class="font-semibold">${escapeHtml(l.name)}</p><p class="text-[11px] text-gray-400">${escapeHtml(l.phone)}</p></td>
                     <td class="px-4 py-3">${COUNTRIES[l.country]?.flag || '🌍'} ${escapeHtml(l.city)}</td>
                     <td class="px-4 py-3">${escapeHtml(l.product)}</td>
@@ -13843,7 +13848,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
     function submitNewLead(e) {
       e.preventDefault();
-      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value === '__other' ? document.getElementById('nl-city-other').value.trim() : document.getElementById('nl-city').value, product: (p => p ? `${p.title} — SKU : ${p.sku}` : '')(INITIAL_PRODUCTS.find(x => x.id === document.getElementById('nl-prod').value)), qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
+      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value === '__other' ? document.getElementById('nl-city-other').value.trim() : document.getElementById('nl-city').value, product: (p => p ? `${p.title} — SKU : ${p.sku}` : '')(INITIAL_PRODUCTS.find(x => x.id === document.getElementById('nl-prod').value)), sellerId: currentUser?.id, qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
       state.leads.unshift(_newLead);
       if (sb && currentUser) {
         const _cc = COUNTRY_CODES[_newLead.country];
@@ -15315,20 +15320,27 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           await loadAdminUsers();
         }
 
-        const { data: leadsData } = await sb.from('leads').select('*').order('created_at', { ascending: false });
-        if (leadsData && leadsData.length) {
-          state.leads = leadsData.map(l => ({ dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: countryName(l.country_code), city: l.city, product: l.product_name || 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
+        // ne jamais afficher les donnees gardees dans le navigateur par un autre compte
+        if (loadSaved('owner', '') !== currentUser.id) {
+          state.leads = []; state.orders = []; state.sourcing = []; state.tickets = [];
+          ['leads', 'orders', 'sourcing', 'tickets'].forEach(k => saveState(k, []));
+          saveState('owner', currentUser.id);
         }
-        const { data: ordersData } = await sb.from('orders').select('*').order('created_at', { ascending: false });
-        if (ordersData && ordersData.length) {
+        const ownRows = q => isAdmin() ? q : q.eq('seller_id', currentUser.id);
+        const { data: leadsData } = await ownRows(sb.from('leads').select('*')).order('created_at', { ascending: false });
+        if (leadsData) {
+          state.leads = leadsData.map(l => ({ sellerId: l.seller_id, dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: countryName(l.country_code), city: l.city, product: l.product_name || 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
+        }
+        const { data: ordersData } = await ownRows(sb.from('orders').select('*')).order('created_at', { ascending: false });
+        if (ordersData) {
           state.orders = ordersData.map(o => ({ dbId: o.id, id: o.order_code, customer: o.customer_name, phone: o.phone, city: o.city, country: countryName(o.country_code), product: 'Commande COD', amount: Number(o.cod_amount), profit: Number((o.cod_amount - o.cession_cost - o.shipping_cost).toFixed(2)), status: o.status, date: (o.created_at||'').slice(0,10), step: 1 }));
         }
-        const { data: srcData } = await sb.from('sourcing_requests').select('*').order('created_at', { ascending: false });
-        if (srcData && srcData.length) {
+        const { data: srcData } = await ownRows(sb.from('sourcing_requests').select('*')).order('created_at', { ascending: false });
+        if (srcData) {
           state.sourcing = srcData.map(r => ({ id: r.id.slice(0,8), name: r.product_name, country: r.country_code, qty: r.quantity, targetCost: Number(r.target_cost), status: r.status }));
         }
-        const { data: tkData } = await sb.from('tickets').select('*').order('created_at', { ascending: false });
-        if (tkData && tkData.length) {
+        const { data: tkData } = await ownRows(sb.from('tickets').select('*')).order('created_at', { ascending: false });
+        if (tkData) {
           state.tickets = tkData.map(t => ({ id: t.id.slice(0,8), subject: t.subject, category: t.category, status: t.status, date: (t.created_at||'').slice(0,10) }));
         }
         updateAuthUI();
