@@ -840,6 +840,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       'Liban': { flag: '🇱🇧', label: 'Liban', region: 'ME' },
       'Irak': { flag: '🇮🇶', label: 'Irak', region: 'ME' }
     };
+    // La base enregistre un code pays (ISO) : conversion nom <-> code
+    const COUNTRY_CODES = { 'Congo': 'CG', 'DR Congo': 'CD', 'Cameroon': 'CM', "Côte d'Ivoire": 'CI', 'Maroc': 'MA', 'Tunisie': 'TN', 'Libye': 'LY', 'Mauritanie': 'MR', 'Mali': 'ML', 'Niger': 'NE', 'Tchad': 'TD', 'Burkina Faso': 'BF', 'Guinée': 'GN', 'Togo': 'TG', 'Bénin': 'BJ', 'Nigeria': 'NG', 'Gabon': 'GA', 'Kenya': 'KE', 'Tanzanie': 'TZ', 'Madagascar': 'MG', 'Afrique du Sud': 'ZA', 'Arabie saoudite': 'SA', 'Émirats arabes unis': 'AE', 'Qatar': 'QA', 'Koweït': 'KW', 'Oman': 'OM', 'Bahreïn': 'BH', 'Jordanie': 'JO', 'Liban': 'LB', 'Irak': 'IQ' };
+    const countryName = c => Object.keys(COUNTRY_CODES).find(k => COUNTRY_CODES[k] === c) || c;
     const REGIONS = { ALL: 'Tous les pays', AF: 'Afrique', ME: 'Moyen-Orient' };
     const inRegion = region => Object.keys(COUNTRIES).filter(k => region === 'ALL' || COUNTRIES[k].region === region);
     function countryOptions(selected, allLabel) {
@@ -12414,6 +12417,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       leadSearch: '',
       orders: loadSaved('orders', DEFAULT_ORDERS),
       orderFilter: 'ALL',
+      orderCountry: 'ALL',
       orderSearch: '',
       stores: loadSaved('stores', DEFAULT_STORES),
       shipments: loadSaved('shipments', DEFAULT_SHIPMENTS),
@@ -13784,7 +13788,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value, product: document.getElementById('nl-prod').value, qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
       state.leads.unshift(_newLead);
       if (sb && currentUser) {
-        const _cc = { "Côte d'Ivoire": 'CI', 'Cameroon': 'CM', 'Congo': 'CG', 'DR Congo': 'CD' }[_newLead.country] || 'CI';
+        const _cc = COUNTRY_CODES[_newLead.country];
         sb.from('leads').insert({ seller_id: currentUser.id, customer_name: _newLead.name, phone: _newLead.phone, country_code: _cc, city: _newLead.city, quantity: _newLead.qty, total_price: _newLead.price, status: 'En attente' }).select('id').single().then(({ data, error }) => {
           if (error) { console.warn(error); showToast('Non enregistré dans la base de données', 'error'); return; }
           _newLead.dbId = data.id; saveState('leads', state.leads);
@@ -13797,6 +13801,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     function renderOrdersPage() {
       const list = state.orders.filter(o =>
         (state.orderFilter === 'ALL' || o.status === state.orderFilter) &&
+        (state.orderCountry === 'ALL' || countryName(o.country) === state.orderCountry) &&
         (!state.orderSearch.trim() || o.id.toLowerCase().includes(state.orderSearch.toLowerCase()) || o.customer.toLowerCase().includes(state.orderSearch.toLowerCase()))
       );
       return `
@@ -13804,6 +13809,10 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           ${pageHeader('Commandes', 'Suivi complet des commandes confirmées, expédiées et encaissées', `<button type="button" onclick="openNewOrderModal()" class="px-4 h-9 rounded-xl bg-[#7612E8] hover:bg-[#5E0EC0] text-white text-xs font-semibold transition">+ Nouvelle commande</button>`)}
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-between">
             <input type="text" value="${escapeHtml(state.orderSearch)}" oninput="state.orderSearch=this.value; renderMain();" placeholder="Rechercher #ID ou client..." class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-[#7612E8]/30" />
+            <select onchange="state.orderCountry=this.value; renderMain();" aria-label="Filtrer par pays" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold w-full sm:w-56">
+              <option value="ALL">🌍 Tous les pays</option>
+              ${Object.keys(COUNTRIES).map(k => `<option value="${escapeHtml(k)}" ${state.orderCountry===k?'selected':''}>${COUNTRIES[k].flag} ${COUNTRIES[k].label}</option>`).join('')}
+            </select>
             <div class="flex flex-wrap gap-1.5">
               ${['ALL', ...ORDER_STATUSES].map(f => `<button type="button" onclick="state.orderFilter='${f}'; renderMain();" class="px-3 h-8 rounded-lg text-xs font-semibold transition ${state.orderFilter===f?'bg-[#7612E8] text-white':'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}">${f==='ALL'?'Toutes':f}</button>`).join('')}
             </div>
@@ -13856,7 +13865,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const _newOrd = { id: '#' + Math.floor(24900 + Math.random()*99), customer: document.getElementById('no-cust').value, phone: '+225 00 00 00 00', city: document.getElementById('no-city').value, country: document.getElementById('no-country').value, product: document.getElementById('no-prod').value, amount: amt, profit: Number((amt*0.35).toFixed(2)), status: 'En attente', date: new Date().toISOString().slice(0,10), step: 1 };
       state.orders.unshift(_newOrd);
       if (sb && currentUser) {
-        const _cc = { "Côte d'Ivoire": 'CI', 'Cameroon': 'CM', 'Congo': 'CG', 'DR Congo': 'CD' }[_newOrd.country] || 'CI';
+        const _cc = COUNTRY_CODES[_newOrd.country];
         sb.from('orders').insert({ order_code: _newOrd.id, seller_id: currentUser.id, customer_name: _newOrd.customer, phone: _newOrd.phone, city: _newOrd.city, country_code: _cc, cod_amount: _newOrd.amount, status: 'En attente' }).select('id').single().then(({ data, error }) => {
           if (error) { console.warn(error); showToast('Non enregistré dans la base de données', 'error'); return; }
           _newOrd.dbId = data.id; saveState('orders', state.orders);
@@ -15138,11 +15147,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
 
         const { data: leadsData } = await sb.from('leads').select('*').order('created_at', { ascending: false });
         if (leadsData && leadsData.length) {
-          state.leads = leadsData.map(l => ({ dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: l.country_code, city: l.city, product: 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
+          state.leads = leadsData.map(l => ({ dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: countryName(l.country_code), city: l.city, product: 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
         }
         const { data: ordersData } = await sb.from('orders').select('*').order('created_at', { ascending: false });
         if (ordersData && ordersData.length) {
-          state.orders = ordersData.map(o => ({ dbId: o.id, id: o.order_code, customer: o.customer_name, phone: o.phone, city: o.city, country: o.country_code, product: 'Commande COD', amount: Number(o.cod_amount), profit: Number((o.cod_amount - o.cession_cost - o.shipping_cost).toFixed(2)), status: o.status, date: (o.created_at||'').slice(0,10), step: 1 }));
+          state.orders = ordersData.map(o => ({ dbId: o.id, id: o.order_code, customer: o.customer_name, phone: o.phone, city: o.city, country: countryName(o.country_code), product: 'Commande COD', amount: Number(o.cod_amount), profit: Number((o.cod_amount - o.cession_cost - o.shipping_cost).toFixed(2)), status: o.status, date: (o.created_at||'').slice(0,10), step: 1 }));
         }
         const { data: srcData } = await sb.from('sourcing_requests').select('*').order('created_at', { ascending: false });
         if (srcData && srcData.length) {
