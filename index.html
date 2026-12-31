@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script>try{if(Object.keys(localStorage).some(function(k){return /^sb-.+-auth-token$/.test(k)}))document.documentElement.classList.add('dw-restoring')}catch(e){}</script>
+<style>html.dw-restoring #landing-view{display:none!important}html.dw-restoring #session-splash{display:flex!important;visibility:visible}html.dw-restoring #session-splash::after{content:"";width:40px;height:40px;border-radius:50%;border:4px solid rgba(118,18,232,.2);border-top-color:#7612E8;animation:dwSpin .8s linear infinite}@keyframes dwSpin{to{transform:rotate(360deg)}}</style>
+
 <script>if(/[?&]reset=1|type=recovery/.test(location.search+location.hash))document.documentElement.classList.add('dw-recovery');</script>
 <style>html.dw-recovery #landing-view,html.dw-recovery #app,html.dw-recovery #session-splash{display:none!important}</style>
   <meta charset="UTF-8" />
@@ -15344,6 +15347,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    function restoreSession() {
+      const done = () => document.documentElement.classList.remove('dw-restoring');
+      setTimeout(done, 10000); // securite : ne jamais rester bloque sur le chargement
+      initSupabaseSession().finally(done);
+    }
     async function initSupabaseSession() {
       if (!sb) return;
       try {
@@ -15423,8 +15431,8 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     renderNotifications();
     renderMain();
     // attendre que tous les scripts de la page soient charges avant de restaurer la session
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSupabaseSession);
-    else initSupabaseSession();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', restoreSession);
+    else restoreSession();
     updateLandingCalc();
   </script>
 <script>
