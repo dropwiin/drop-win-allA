@@ -15209,7 +15209,8 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           if (splash) { splash.classList.add('hidden'); splash.classList.remove('flex'); }
         }
 
-        sb.auth.onAuthStateChange(async (event, session) => {
+        // no Supabase calls inside this callback: they deadlock the login, so run them after it returns
+        sb.auth.onAuthStateChange((event, session) => { setTimeout(async () => {
           if (event === 'SIGNED_IN' && session && session.user && !isRecovery) {
             try { sessionStorage.removeItem('dropwin_auth_intent'); } catch (e) {}
             currentUser = session.user;
@@ -15220,7 +15221,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
             hideStatusGate();
             updateAuthUI();
           }
-        });
+        }, 0); });
       } catch (e) { console.warn('Auth init warning:', e); }
     }
 
