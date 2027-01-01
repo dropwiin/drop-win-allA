@@ -13580,7 +13580,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       if ((route === 'admin' || route === 'admin-users') && !isAdmin()) return renderDashboardPage();
       switch (route) {
         case 'admin': return renderAdminPage();
-        case 'dashboard': return renderLeadStats() + renderDashboardPage();
+        case 'dashboard': return renderDashboardPage();
         case 'leads': return renderLeadsPage();
         case 'orders': return renderOrdersPage();
         case 'products': return renderProductsPage();
@@ -13603,81 +13603,15 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
 
     // 1. DASHBOARD
     function renderDashboardPage() {
-      const d = DEFAULT_DASH_DATA[state.dashPeriod];
-      const maxBar = Math.max(...d.chart);
       return `
         <div class="space-y-5 animate-fade-in">
           ${pageHeader('Tableau de bord', 'Suivez vos commandes, confirmations et revenus COD en temps réel', `
             <div class="flex items-center gap-2">
-              <div class="inline-flex bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-700 rounded-xl p-1">
-                ${['7j','30j','90j'].map(p => `<button type="button" onclick="state.dashPeriod='${p}'; renderMain();" class="px-3 h-7 rounded-lg text-xs font-semibold transition ${state.dashPeriod===p?'bg-[#7612E8] text-white':'text-gray-500 hover:text-[#101828] dark:hover:text-white'}">${p}</button>`).join('')}
-              </div>
               <button type="button" onclick="navigateTo('coddrop')" class="px-4 h-9 rounded-xl bg-[#7612E8] hover:bg-[#5E0EC0] text-white text-xs font-semibold transition">+ Importer produit</button>
             </div>
           `)}
 
-          <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-            <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4">
-              <p class="text-[11px] font-medium text-[#667085] dark:text-gray-400">01. Total prospects</p>
-              <p class="text-2xl font-extrabold mt-1">${d.leads.toLocaleString('fr-FR')}</p>
-            </div>
-            <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4">
-              <p class="text-[11px] font-medium text-[#667085] dark:text-gray-400">02. Commandes livrées</p>
-              <p class="text-2xl font-extrabold mt-1 text-emerald-600 dark:text-emerald-400">${d.delivered.toLocaleString('fr-FR')}</p>
-            </div>
-            <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4">
-              <p class="text-[11px] font-medium text-[#667085] dark:text-gray-400">03. Taux confirmation</p>
-              <p class="text-2xl font-extrabold mt-1 text-[#7612E8] dark:text-purple-400">${d.confRate}</p>
-            </div>
-            <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4">
-              <p class="text-[11px] font-medium text-[#667085] dark:text-gray-400">04. Taux livraison</p>
-              <p class="text-2xl font-extrabold mt-1">${d.delRate}</p>
-            </div>
-            <div class="col-span-2 lg:col-span-1 bg-gradient-to-br from-[#2E075E] to-[#7612E8] text-white rounded-2xl p-4 shadow-sm">
-              <p class="text-[11px] font-medium text-purple-200">05. Revenus COD</p>
-              <p class="text-2xl font-extrabold mt-1">${d.revenue.toLocaleString('fr-FR')} $</p>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <!-- Chart -->
-            <div class="lg:col-span-7 bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-5">
-              <div class="flex items-center justify-between mb-5">
-                <div>
-                  <h2 class="text-sm font-bold">Évolution des livraisons</h2>
-                  <p class="text-xs text-[#667085] dark:text-gray-400">Volume confirmé et livré sur la période (${state.dashPeriod})</p>
-                </div>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">+12%</span>
-              </div>
-              <div class="h-52 flex items-end justify-between gap-2 sm:gap-4 px-2">
-                ${d.chart.map((val, i) => `
-                  <div class="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
-                    <span class="text-[10px] font-bold text-[#7612E8] opacity-0 group-hover:opacity-100 transition">${val}</span>
-                    <div class="w-full max-w-[44px] rounded-t-lg bg-gradient-to-t from-[#7612E8] to-[#A855F7] group-hover:from-[#5E0EC0] group-hover:to-[#7612E8] transition-all duration-300" style="height:${Math.round((val/maxBar)*100)}%"></div>
-                    <span class="text-[11px] font-medium text-[#667085] dark:text-gray-400">${d.labels[i]}</span>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-
-            <!-- Live tracking widget -->
-            <div class="lg:col-span-5 bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-5 space-y-4">
-              <div class="flex items-center justify-between">
-                <div>
-                  <h2 class="text-sm font-bold">Suivi en direct</h2>
-                  <p class="text-xs text-[#667085] dark:text-gray-400">#24891 → Abidjan · ~30 min</p>
-                </div>
-                ${statusBadge('En livraison')}
-              </div>
-              <ol class="space-y-3 text-xs border-l-2 border-[#7612E8]/25 ml-2 pl-4">
-                <li class="relative"><span class="absolute -left-[21px] top-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500"></span><p class="font-semibold">Commande reçue</p><p class="text-[#667085] dark:text-gray-400">08:00</p></li>
-                <li class="relative"><span class="absolute -left-[21px] top-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500"></span><p class="font-semibold">Client confirmé (Centre d'appel)</p><p class="text-[#667085] dark:text-gray-400">08:15</p></li>
-                <li class="relative"><span class="absolute -left-[21px] top-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500"></span><p class="font-semibold">Emballage terminé</p><p class="text-[#667085] dark:text-gray-400">09:30</p></li>
-                <li class="relative"><span class="absolute -left-[21px] top-0.5 w-2.5 h-2.5 rounded-full bg-[#7612E8] ring-4 ring-[#7612E8]/20"></span><p class="font-semibold text-[#7612E8] dark:text-purple-400">En cours de livraison</p><p class="text-[#667085] dark:text-gray-400">11:00 · DropWin Fleet CI</p></li>
-                <li class="relative opacity-50"><span class="absolute -left-[21px] top-0.5 w-2.5 h-2.5 rounded-full bg-gray-300"></span><p class="font-semibold">Livré & encaissé</p></li>
-              </ol>
-            </div>
-          </div>
+          ${renderLeadStats()}
 
           <!-- Recent orders -->
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden">
@@ -13721,6 +13655,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const pct = (n, t) => t ? Math.round(n * 100 / t) : 0;
       const sum = arr => arr.reduce((a, l) => a + (Number(l.price) || 0), 0);
       const confirmed = list.filter(l => CONFIRMED_STATUSES.includes(l.status));
+      // le montant d'une livraison entre dans le chiffre d'affaires 3 jours apres
+      const delivered = list.filter(l => l.status === 'Livré');
+      const settled = delivered.filter(l => l.deliveredAt && Date.now() - Date.parse(l.deliveredAt) >= 3 * 864e5);
       const uniq = k => [...new Set(mine.map(l => l[k]).filter(Boolean))].sort();
       const pick = (key, label, opts) => `<select onchange="dash.${key}=this.value; renderMain();" aria-label="${label}" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold"><option value="">${label}</option>${opts.map(([v, t]) => `<option value="${escapeHtml(v)}" ${dash[key] === v ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>`;
       const card = 'bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4';
@@ -13744,7 +13681,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           ${pick('country', 'Pays', uniq('country').map(v => [v, COUNTRIES[v]?.name || v]))}
           ${pick('city', 'Toutes les villes', uniq('city').map(v => [v, v]))}
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${big("Chiffre d'affaires (livrés)", fmtPrice(sum(list.filter(l => l.status === 'Livré'))))}${big('Montant confirmé', fmtPrice(sum(confirmed)))}${big('Taux de confirmation', pct(confirmed.length, list.length) + '%')}</div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${big("Chiffre d'affaires", fmtPrice(sum(settled)))}${big('Commandes livrées', count('Livré'))}${big('Taux de confirmation', pct(confirmed.length, list.length) + '%')}${big('Taux de livraison', pct(count('Livré'), confirmed.length) + '%')}</div>
         <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
           ${panel('Aperçu des leads', 'Total leads', list.length, CALL_STATUSES.map(x => [x, x]))}
           ${panel('Performance logistique', 'Total commandes confirmées', confirmed.length, [['En attente', 'Confirmé'], ['Reconfirmé', 'Reconfirmé'], ...SHIP_STATUSES.map(x => [x.replace(' (livraison)', ''), x])])}
@@ -13820,7 +13757,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
     async function updateLeadStatus(id, st) {
       const l = state.leads.find(x => x.id === id);
-      if (await changeStatusAsAdmin('leads', l, st)) { saveState('leads', state.leads); showToast(`Prospect ${id} → ${st}`, 'success'); renderMain(); }
+      if (await changeStatusAsAdmin('leads', l, st)) { l.deliveredAt = st === 'Livré' ? new Date().toISOString() : null; saveState('leads', state.leads); showToast(`Prospect ${id} → ${st}`, 'success'); renderMain(); }
     }
     const DW_CITIES = {
       'Congo': 'Brazzaville,Pointe-Noire,Dolisie,Nkayi,Ouesso,Owando',
@@ -15379,7 +15316,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         const ownRows = q => isAdmin() ? q : q.eq('seller_id', currentUser.id);
         const { data: leadsData } = await ownRows(sb.from('leads').select('*')).order('created_at', { ascending: false });
         if (leadsData) {
-          state.leads = leadsData.map(l => ({ sellerId: l.seller_id, createdAt: l.created_at, dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: countryName(l.country_code), city: l.city, product: l.product_name || 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
+          state.leads = leadsData.map(l => ({ sellerId: l.seller_id, deliveredAt: l.delivered_at, createdAt: l.created_at, dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: countryName(l.country_code), city: l.city, product: l.product_name || 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
         }
         const { data: ordersData } = await ownRows(sb.from('orders').select('*')).order('created_at', { ascending: false });
         if (ordersData) {
@@ -15413,11 +15350,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       if (!sb || !currentUser || isAdmin() || document.hidden) return;
       let changed = false;
       for (const t of ['leads', 'orders']) {
-        const { data } = await sb.from(t).select('id, status').eq('seller_id', currentUser.id);
+        const { data } = await sb.from(t).select(t === 'leads' ? 'id, status, delivered_at' : 'id, status').eq('seller_id', currentUser.id);
         (data || []).forEach(row => {
           const item = state[t].find(x => x.dbId === row.id);
           const st = row.status === 'Nouveau' ? 'En attente' : row.status;
-          if (item && item.status !== st) { item.status = st; changed = true; }
+          if (item && item.status !== st) { item.status = st; if (t === 'leads') item.deliveredAt = row.delivered_at; changed = true; }
         });
       }
       if (!changed) return;
