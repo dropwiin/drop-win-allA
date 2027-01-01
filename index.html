@@ -14191,57 +14191,80 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
 
     // 12. CHAT
+    let dwMsgs = [], dwPeer = '', dwChatError = '', dwMsgLast = null, dwMsgUser = null;
+    async function loadMessages() {
+      if (!sb || !currentUser || !hasAccess()) return;
+      if (dwMsgUser !== currentUser.id) { dwMsgs = []; dwPeer = ''; dwMsgLast = null; dwMsgUser = currentUser.id; }
+      let q = sb.from('dw_messages').select('*').order('id', { ascending: false }).limit(500);
+      if (!isAdmin()) q = q.eq('seller_id', currentUser.id);
+      const { data, error } = await q;
+      const err = error ? error.message : '';
+      const rows = (data || []).slice().reverse();
+      const last = rows.length ? rows[rows.length - 1].id : 0;
+      if (err === dwChatError && last === dwMsgLast && rows.length === dwMsgs.length) return;
+      const m = rows[rows.length - 1];
+      if (dwMsgLast !== null && m && last !== dwMsgLast && m.from_admin !== isAdmin()) showToast('Nouveau message', 'info');
+      dwMsgs = rows; dwMsgLast = last; dwChatError = err;
+      if (state.route === 'chat') drawChat();
+    }
+    setInterval(loadMessages, 10000);
+    function drawChat() {
+      const old = document.getElementById('chat-msg-input');
+      const typed = old ? old.value : '', focused = old && document.activeElement === old;
+      renderMain();
+      const input = document.getElementById('chat-msg-input');
+      if (input) { input.value = typed; if (focused) input.focus(); }
+    }
     function renderChatPage() {
-      const active = state.threads.find(t => t.id === state.activeThreadId) || state.threads[0];
+      if (dwMsgUser !== currentUser?.id) setTimeout(loadMessages);
+      const admin = isAdmin();
+      let peers = [];
+      if (admin) {
+        peers = (state.adminUsers || []).filter(u => u.id !== currentUser.id).map(u => {
+          const own = dwMsgs.filter(m => m.seller_id === u.id), m = own[own.length - 1];
+          return { id: u.id, name: u.full_name || u.email, last: m };
+        }).sort((a, b) => (b.last?.id || 0) - (a.last?.id || 0));
+        if (!peers.some(p => p.id === dwPeer)) dwPeer = peers[0]?.id || '';
+      } else dwPeer = currentUser?.id || '';
+      const list = dwMsgs.filter(m => m.seller_id === dwPeer);
+      const title = admin ? (peers.find(p => p.id === dwPeer)?.name || 'Aucun seller') : 'Support DropWin';
       return `
         <div class="space-y-4 animate-fade-in">
-          ${pageHeader('Chat', 'Discutez en direct avec votre manager et les équipes locales')}
+          ${pageHeader('Chat', admin ? 'Messages de vos sellers' : 'Discutez avec votre manager')}
+          ${dwChatError ? `<p class="text-xs text-red-600">${escapeHtml(dwChatError)}</p>` : ''}
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[460px]">
-            <div class="md:col-span-4 border-r border-gray-100 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
-              ${state.threads.map(t => `
-                <button type="button" onclick="state.activeThreadId='${t.id}'; renderMain();" class="w-full p-4 text-left hover:bg-gray-50 dark:hover:bg-gray-800/60 transition flex items-center justify-between ${t.id===active.id?'bg-[#7612E8]/5 border-l-4 border-[#7612E8]':''}">
-                  <div><p class="text-xs font-bold">${escapeHtml(t.name)}</p><p class="text-[11px] text-gray-400">${escapeHtml(t.role)}</p></div>
-                  ${t.unread ? `<span class="w-5 h-5 rounded-full bg-[#7612E8] text-white text-[10px] font-bold flex items-center justify-center">${t.unread}</span>` : ''}
-                </button>`).join('')}
-            </div>
-            <div class="md:col-span-8 flex flex-col">
-              <div class="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800">
-                <p class="text-sm font-bold">${escapeHtml(active.name)}</p>
-                <p class="text-[11px] text-emerald-500 font-medium">● En ligne</p>
-              </div>
-              <div class="flex-1 p-4 space-y-3 overflow-y-auto max-h-[340px]">
-                ${active.messages.map(m => `
-                  <div class="flex ${m.from==='me'?'justify-end':'justify-start'}">
-                    <div class="max-w-[78%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${m.from==='me'?'bg-[#7612E8] text-white':'bg-gray-100 dark:bg-gray-800 text-[#101828] dark:text-gray-100'}">
-                      <p>${escapeHtml(m.text)}</p>
-                      <span class="block text-[9px] opacity-70 mt-1 text-right">${m.time}</span>
+            ${admin ? `<div class="md:col-span-4 border-r border-gray-100 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800 overflow-y-auto max-h-[460px]">
+              ${peers.map(p => `<button type="button" onclick="dwPeer='${p.id}'; renderMain();" class="w-full p-3 text-left ${p.id === dwPeer ? 'bg-[#7612E8]/10' : ''}">
+                <p class="text-xs font-bold">${p.last && !p.last.from_admin ? '🔴 ' : ''}${escapeHtml(p.name)}</p>
+                <p class="text-[11px] text-gray-400 truncate">${escapeHtml(p.last?.body || '')}</p></button>`).join('')}
+            </div>` : ''}
+            <div class="${admin ? 'md:col-span-8' : 'md:col-span-12'} flex flex-col">
+              <div class="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800"><p class="text-sm font-bold">${escapeHtml(title)}</p></div>
+              <div class="flex-1 p-4 space-y-3 overflow-y-auto max-h-[340px] flex flex-col-reverse">
+                <div class="space-y-3">${list.map(m => `
+                  <div class="flex ${m.from_admin === admin ? 'justify-end' : 'justify-start'}">
+                    <div class="max-w-[78%] rounded-2xl px-3.5 py-2.5 text-xs whitespace-pre-wrap break-words ${m.from_admin === admin ? 'bg-[#7612E8] text-white' : 'bg-gray-100 dark:bg-gray-800'}">
+                      <p>${escapeHtml(m.body)}</p><span class="block text-[9px] opacity-70 mt-1 text-right">${new Date(m.created_at).toLocaleString('fr-FR')}</span>
                     </div>
-                  </div>`).join('')}
+                  </div>`).join('')}</div>
               </div>
               <form onsubmit="sendChatMessage(event)" class="p-3 border-t border-gray-100 dark:border-gray-800 flex gap-2">
-                <input id="chat-msg-input" required placeholder="Écrire un message..." class="flex-1 h-10 px-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#7612E8]/30" />
-                <button type="submit" class="px-4 h-10 rounded-xl bg-[#7612E8] hover:bg-[#5E0EC0] text-white text-xs font-semibold">Envoyer</button>
+                <input id="chat-msg-input" required placeholder="Écrire un message..." class="flex-1 h-10 px-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs" />
+                <button type="submit" class="px-4 h-10 rounded-xl bg-[#7612E8] text-white text-xs font-semibold">Envoyer</button>
               </form>
             </div>
           </div>
         </div>`;
     }
-    function sendChatMessage(e) {
+    async function sendChatMessage(e) {
       e.preventDefault();
       const input = document.getElementById('chat-msg-input');
       const txt = input.value.trim();
-      if (!txt) return;
-      const th = state.threads.find(t => t.id === state.activeThreadId);
-      if (!th) return;
-      th.messages.push({ from: 'me', text: txt, time: 'Maintenant' });
-      th.unread = 0;
-      saveState('threads', state.threads);
-      renderMain();
-      setTimeout(() => {
-        th.messages.push({ from: 'them', text: 'Bien reçu ! Notre équipe revient vers vous très rapidement.', time: 'Maintenant' });
-        saveState('threads', state.threads);
-        if (state.route === 'chat') renderMain();
-      }, 700);
+      if (!txt || !dwPeer || !sb) return;
+      input.value = '';
+      const { error } = await sb.from('dw_messages').insert({ seller_id: dwPeer, from_admin: isAdmin(), body: txt });
+      if (error) { showToast('Message non envoyé : ' + error.message, 'error'); const el = document.getElementById('chat-msg-input'); if (el) el.value = txt; return; }
+      loadMessages();
     }
 
     // 13. SUPPORT
@@ -14252,10 +14275,10 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden overflow-x-auto">
             <table class="w-full text-xs min-w-[580px]">
               <thead class="bg-gray-50 dark:bg-gray-800/60 text-[11px] font-bold uppercase text-gray-400">
-                <tr><th class="text-left px-4 py-3">Ticket</th><th class="text-left px-4 py-3">Sujet</th><th class="text-left px-4 py-3">Catégorie</th><th class="text-left px-4 py-3">Date</th><th class="text-left px-4 py-3">Statut</th></tr>
+                <tr><th class="text-left px-4 py-3">Ticket</th>${isAdmin() ? '<th class="text-left px-4 py-3">Seller</th>' : ''}<th class="text-left px-4 py-3">Sujet</th><th class="text-left px-4 py-3">Catégorie</th><th class="text-left px-4 py-3">Date</th><th class="text-left px-4 py-3">Statut</th></tr>
               </thead>
               <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                ${state.tickets.map(t => `<tr><td class="px-4 py-3.5 font-mono font-bold">${t.id}</td><td class="px-4 py-3.5 font-medium">${escapeHtml(t.subject)}</td><td class="px-4 py-3.5">${t.category}</td><td class="px-4 py-3.5 text-gray-400">${t.date}</td><td class="px-4 py-3.5">${statusBadge(t.status)}</td></tr>`).join('')}
+                ${state.tickets.map(t => `<tr><td class="px-4 py-3.5 font-mono font-bold">${t.id}</td>${isAdmin() ? `<td class="px-4 py-3.5 font-semibold">${escapeHtml(sellerName(t.sellerId))}</td>` : ''}<td class="px-4 py-3.5 font-medium">${escapeHtml(t.subject)}</td><td class="px-4 py-3.5">${t.category}</td><td class="px-4 py-3.5 text-gray-400">${t.date}</td><td class="px-4 py-3.5">${statusBadge(t.status)}</td></tr>`).join('')}
               </tbody>
             </table>
           </div>
@@ -14265,6 +14288,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       openAppModal('Ouvrir un ticket support', `
         <form onsubmit="submitTicket(event)" class="space-y-3 text-xs">
           <input id="tk-subj" required placeholder="Sujet de votre demande" class="w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" />
+          <textarea id="tk-msg" required rows="4" placeholder="Votre message" class="w-full p-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800"></textarea>
           <select id="tk-cat" class="w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800"><option>Livraison</option><option>Finance</option><option>Technique</option><option>Sourcing</option></select>
           <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeAppModal()" class="px-4 h-9 rounded-lg border border-gray-200 dark:border-gray-700 font-semibold">Annuler</button><button type="submit" class="px-4 h-9 rounded-lg bg-[#7612E8] text-white font-semibold">Envoyer</button></div>
         </form>`);
@@ -14273,8 +14297,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       e.preventDefault();
       const _newTk = { id: 'TK-' + Math.floor(310 + Math.random()*89), subject: document.getElementById('tk-subj').value, category: document.getElementById('tk-cat').value, status: 'En cours', date: new Date().toISOString().slice(0,10) };
       state.tickets.unshift(_newTk);
+      const msg = document.getElementById('tk-msg').value.trim();
       if (sb && currentUser) {
-        sb.from('tickets').insert({ seller_id: currentUser.id, subject: _newTk.subject, category: _newTk.category, status: 'En cours' }).then(()=>{});
+        const fail = r => { if (r.error) showToast('Non envoyé : ' + r.error.message, 'error'); };
+        sb.from('tickets').insert({ seller_id: currentUser.id, subject: _newTk.subject, category: _newTk.category, status: 'En cours' }).then(fail);
+        sb.from('dw_messages').insert({ seller_id: currentUser.id, from_admin: false, body: `🎫 ${_newTk.subject} (${_newTk.category})\n${msg}` }).then(fail);
       }
       saveState('tickets', state.tickets); closeAppModal(); showToast('Ticket créé avec succès', 'success'); renderMain();
     }
@@ -15464,7 +15491,7 @@ function envoyer() {
         }
         const { data: tkData } = await ownRows(sb.from('tickets').select('*')).order('created_at', { ascending: false });
         if (tkData) {
-          state.tickets = tkData.map(t => ({ id: t.id.slice(0,8), subject: t.subject, category: t.category, status: t.status, date: (t.created_at||'').slice(0,10) }));
+          state.tickets = tkData.map(t => ({ sellerId: t.seller_id, id: t.id.slice(0,8), subject: t.subject, category: t.category, status: t.status, date: (t.created_at||'').slice(0,10) }));
         }
         updateAuthUI();
         renderSidebar();
