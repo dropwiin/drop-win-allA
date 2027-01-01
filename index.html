@@ -14194,9 +14194,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     let dwMsgs = [], dwPeer = '', dwChatError = '', dwMsgLast = null, dwMsgUser = null;
     async function loadMessages() {
       if (!sb || !currentUser || !hasAccess()) return;
-      if (dwMsgUser !== currentUser.id) { dwMsgs = []; dwPeer = ''; dwMsgLast = null; dwMsgUser = currentUser.id; }
+      if (dwMsgUser !== currentUser.id) { dwMsgs = []; dwPeer = ''; dwChannel = ''; dwMsgLast = null; dwMsgUser = currentUser.id; }
       let q = sb.from('dw_messages').select('*').order('id', { ascending: false }).limit(500);
-      if (!isAdmin()) q = q.eq('seller_id', currentUser.id);
+      if (!isAdmin()) q = q.in('seller_id', [currentUser.id, DW_ALL]);
       const { data, error } = await q;
       const err = error ? error.message : '';
       const rows = (data || []).slice().reverse();
@@ -14215,43 +14215,86 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const input = document.getElementById('chat-msg-input');
       if (input) { input.value = typed; if (focused) input.focus(); }
     }
+    const DW_ALL = '00000000-0000-0000-0000-000000000000';
+    const DW_CHANNELS = {
+      officiel: { name: 'Communiqué officiel', icon: '📢', color: '#7f1d1d', all: true },
+      account: { name: 'Account Manager', icon: 'A', color: '#0284c7' },
+      important: { name: 'Informations importantes', icon: '📢', color: '#7f1d1d', all: true },
+      dropshipping: { name: 'Dropshipping Manager', icon: 'D', color: '#0d9488' },
+      senior: { name: 'Senior Account Manager', icon: 'S', color: '#dc2626' }
+    };
+    let dwChannel = '', dwTab = 'all';
+    function chatConversations() {
+      const admin = isAdmin();
+      const make = (peer, channel) => {
+        const c = DW_CHANNELS[channel];
+        const msgs = dwMsgs.filter(m => (m.channel || 'account') === channel && (m.seller_id === peer || (c.all && m.seller_id === DW_ALL && peer !== DW_ALL)));
+        const last = msgs[msgs.length - 1];
+        const key = `${peer}:${channel}`;
+        const unread = !!last && last.from_admin !== admin && last.id > (loadSaved('chatSeen', {})[key] || 0);
+        const seller = peer === DW_ALL ? 'Tous les sellers' : sellerName(peer);
+        return { peer, channel, key, msgs, last, unread, title: admin ? `${seller} · ${c.name}` : c.name, ...c };
+      };
+      let list;
+      if (!admin) list = Object.keys(DW_CHANNELS).map(ch => make(currentUser?.id, ch));
+      else {
+        const keys = new Set(['officiel', 'important'].map(ch => `${DW_ALL}:${ch}`));
+        dwMsgs.filter(m => m.seller_id !== DW_ALL).forEach(m => keys.add(`${m.seller_id}:${m.channel || 'account'}`));
+        if (dwPeer && dwChannel) keys.add(`${dwPeer}:${dwChannel}`);
+        list = [...keys].map(k => make(...k.split(':'))).filter(c => DW_CHANNELS[c.channel]);
+      }
+      return list.sort((a, b) => (b.last?.id || 0) - (a.last?.id || 0));
+    }
+    function openChat(peer, channel) {
+      dwPeer = peer; dwChannel = channel; renderMain();
+    }
+    function filterChats(value) {
+      const q = value.trim().toLowerCase();
+      document.querySelectorAll('[data-chat]').forEach(el => el.classList.toggle('hidden', !el.dataset.chat.includes(q)));
+    }
     function renderChatPage() {
       if (dwMsgUser !== currentUser?.id) setTimeout(loadMessages);
       const admin = isAdmin();
-      let peers = [];
-      if (admin) {
-        peers = (state.adminUsers || []).filter(u => u.id !== currentUser.id).map(u => {
-          const own = dwMsgs.filter(m => m.seller_id === u.id), m = own[own.length - 1];
-          return { id: u.id, name: u.full_name || u.email, last: m };
-        }).sort((a, b) => (b.last?.id || 0) - (a.last?.id || 0));
-        if (!peers.some(p => p.id === dwPeer)) dwPeer = peers[0]?.id || '';
-      } else dwPeer = currentUser?.id || '';
-      const list = dwMsgs.filter(m => m.seller_id === dwPeer);
-      const title = admin ? (peers.find(p => p.id === dwPeer)?.name || 'Aucun seller') : 'Support DropWin';
+      const convs = chatConversations();
+      const active = convs.find(c => c.peer === dwPeer && c.channel === dwChannel);
+      if (active?.last) { const seen = loadSaved('chatSeen', {}); seen[active.key] = active.last.id; saveState('chatSeen', seen); active.unread = false; }
+      const shown = convs.filter(c => dwTab === 'all' || (dwTab === 'unread' && c.unread) || (dwTab === 'direct' && !c.all) || (dwTab === 'news' && c.all));
+      const dot = c => `<span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-white text-xs font-bold" style="background:${c.color}">${c.icon}</span>`;
+      const day = m => m ? new Date(m.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : '';
       return `
-        <div class="space-y-4 animate-fade-in">
-          ${pageHeader('Chat', admin ? 'Messages de vos sellers' : 'Discutez avec votre manager')}
+        <div class="space-y-3 animate-fade-in">
           ${dwChatError ? `<p class="text-xs text-red-600">${escapeHtml(dwChatError)}</p>` : ''}
-          <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[460px]">
-            ${admin ? `<div class="md:col-span-4 border-r border-gray-100 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800 overflow-y-auto max-h-[460px]">
-              ${peers.map(p => `<button type="button" onclick="dwPeer='${p.id}'; renderMain();" class="w-full p-3 text-left ${p.id === dwPeer ? 'bg-[#7612E8]/10' : ''}">
-                <p class="text-xs font-bold">${p.last && !p.last.from_admin ? '🔴 ' : ''}${escapeHtml(p.name)}</p>
-                <p class="text-[11px] text-gray-400 truncate">${escapeHtml(p.last?.body || '')}</p></button>`).join('')}
-            </div>` : ''}
-            <div class="${admin ? 'md:col-span-8' : 'md:col-span-12'} flex flex-col">
-              <div class="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800"><p class="text-sm font-bold">${escapeHtml(title)}</p></div>
-              <div class="flex-1 p-4 space-y-3 overflow-y-auto max-h-[340px] flex flex-col-reverse">
-                <div class="space-y-3">${list.map(m => `
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div class="md:col-span-4 bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden">
+              <div class="p-3 space-y-3 border-b border-gray-100 dark:border-gray-800">
+                <h1 class="text-lg font-bold">Chat</h1>
+                ${admin ? `<select onchange="if (this.value) openChat(this.value, 'account')" aria-label="Nouvelle conversation" class="w-full h-9 px-3 rounded-xl border border-[#7612E8] bg-gray-50 dark:bg-gray-800 text-xs font-semibold"><option value="">+ Nouvelle conversation</option>${(state.adminUsers || []).filter(u => u.id !== currentUser.id).map(u => `<option value="${u.id}">${escapeHtml(u.full_name || u.email)}</option>`).join('')}</select>` : ''}
+                <input oninput="filterChats(this.value)" placeholder="Rechercher conversations et messages..." class="w-full h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs" />
+                <div class="flex flex-wrap gap-1.5">${[['all', 'Tous'], ['unread', 'Non lus'], ['direct', 'Directs'], ['news', 'Annonces']].map(([v, t]) => `<button type="button" onclick="dwTab='${v}'; renderMain();" class="px-3 h-7 rounded-lg border text-[11px] font-semibold ${dwTab === v ? 'border-[#7612E8] text-[#7612E8] dark:text-purple-300' : 'border-gray-200 dark:border-gray-700 text-gray-400'}">${t}</button>`).join('')}</div>
+              </div>
+              <div class="max-h-[420px] overflow-y-auto">${shown.map(c => `
+                <button type="button" data-chat="${escapeHtml((c.title + ' ' + c.msgs.map(m => m.body).join(' ')).toLowerCase())}" onclick="openChat('${c.peer}','${c.channel}')" class="w-full flex items-center gap-3 p-3 text-left ${active?.key === c.key ? 'bg-[#7612E8]/10' : ''}">
+                  ${dot(c)}
+                  <span class="min-w-0 flex-1"><span class="flex justify-between gap-2"><span class="text-xs font-bold truncate">${escapeHtml(c.title)}</span><span class="text-[10px] text-gray-400">${day(c.last)}</span></span>
+                  <span class="block text-[11px] text-gray-400 truncate">${escapeHtml(c.last?.body || 'Aucun message')}</span></span>
+                  ${c.unread ? '<span class="w-2.5 h-2.5 rounded-full bg-[#7612E8]"></span>' : ''}
+                </button>`).join('')}</div>
+            </div>
+            <div class="md:col-span-8 bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl flex flex-col min-h-[460px]">
+              ${!active ? `<div class="flex-1 flex flex-col items-center justify-center text-center p-6"><p class="text-3xl">💬</p><p class="text-sm font-bold mt-3">Aucune conversation sélectionnée</p><p class="text-xs text-gray-400 mt-1">Choisissez une conversation ou démarrez-en une nouvelle.</p></div>` : `
+              <div class="px-4 py-3 border-b border-gray-100 dark:border-gray-800 flex items-center gap-3">${dot(active)}<p class="text-sm font-bold">${escapeHtml(active.title)}</p></div>
+              <div class="flex-1 p-4 overflow-y-auto max-h-[360px] flex flex-col-reverse">
+                <div class="space-y-3">${active.msgs.map(m => `
                   <div class="flex ${m.from_admin === admin ? 'justify-end' : 'justify-start'}">
                     <div class="max-w-[78%] rounded-2xl px-3.5 py-2.5 text-xs whitespace-pre-wrap break-words ${m.from_admin === admin ? 'bg-[#7612E8] text-white' : 'bg-gray-100 dark:bg-gray-800'}">
-                      <p>${escapeHtml(m.body)}</p><span class="block text-[9px] opacity-70 mt-1 text-right">${new Date(m.created_at).toLocaleString('fr-FR')}</span>
+                      <p dir="auto">${escapeHtml(m.body)}</p><span class="block text-[9px] opacity-70 mt-1 text-right">${new Date(m.created_at).toLocaleString('fr-FR')}</span>
                     </div>
                   </div>`).join('')}</div>
               </div>
               <form onsubmit="sendChatMessage(event)" class="p-3 border-t border-gray-100 dark:border-gray-800 flex gap-2">
-                <input id="chat-msg-input" required placeholder="Écrire un message..." class="flex-1 h-10 px-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs" />
+                <input id="chat-msg-input" required dir="auto" placeholder="Écrire un message..." class="flex-1 h-10 px-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs" />
                 <button type="submit" class="px-4 h-10 rounded-xl bg-[#7612E8] text-white text-xs font-semibold">Envoyer</button>
-              </form>
+              </form>`}
             </div>
           </div>
         </div>`;
@@ -14260,9 +14303,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       e.preventDefault();
       const input = document.getElementById('chat-msg-input');
       const txt = input.value.trim();
-      if (!txt || !dwPeer || !sb) return;
+      if (!txt || !dwPeer || !dwChannel || !sb) return;
       input.value = '';
-      const { error } = await sb.from('dw_messages').insert({ seller_id: dwPeer, from_admin: isAdmin(), body: txt });
+      const { error } = await sb.from('dw_messages').insert({ seller_id: dwPeer, channel: dwChannel, from_admin: isAdmin(), body: txt });
       if (error) { showToast('Message non envoyé : ' + error.message, 'error'); const el = document.getElementById('chat-msg-input'); if (el) el.value = txt; return; }
       loadMessages();
     }
