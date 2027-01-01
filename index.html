@@ -13644,11 +13644,25 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     const SHIP_STATUSES = ['Rupture à transférer','Préparé','Ramassé','Expédié','Livré','En retour','Retourné','Refusé','Annulé (livraison)','Pas de réponse (livraison)','Injoignable (livraison)','Reporté (livraison)','Expiré (livraison)','Endommagé'];
     const LEAD_STATUSES = [...CALL_STATUSES, ...SHIP_STATUSES];
     const CONFIRMED_STATUSES = ['Confirmé','Reconfirmé', ...SHIP_STATUSES];
-    const dash = { days: '30', product: '', country: '', city: '' };
+    const dash = { days: '30', from: '', to: '', product: '', country: '', city: '' };
+    // debut et fin (exclue) de la periode choisie, a l'heure locale
+    function periodRange(key, now = new Date()) {
+      const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+      const t = (...a) => new Date(...a).getTime();
+      if (key === 'lastMonth') return [t(y, m - 1, 1), t(y, m, 1)];
+      if (key === 'year') return [t(y, 0, 1), t(y + 1, 0, 1)];
+      if (key === 'lastYear') return [t(y - 1, 0, 1), t(y, 0, 1)];
+      if (key === 'custom') {
+        const day = (v, plus) => { const [a, b, c] = v.split('-').map(Number); return t(a, b - 1, c + plus); };
+        return [dash.from ? day(dash.from, 0) : 0, dash.to ? day(dash.to, 1) : Infinity];
+      }
+      // 1 = aujourd'hui, 7 = aujourd'hui et les 6 jours precedents
+      return key ? [t(y, m, d - Number(key) + 1), t(y, m, d + 1)] : [0, Infinity];
+    }
     function renderLeadStats() {
       const mine = state.leads.filter(l => !isAdmin() || !state.adminSellerFilter || l.sellerId === state.adminSellerFilter);
-      const since = dash.days ? Date.now() - Number(dash.days) * 864e5 : 0;
-      const list = mine.filter(l => (!l.createdAt || Date.parse(l.createdAt) >= since) && (!dash.product || l.product === dash.product) && (!dash.country || l.country === dash.country) && (!dash.city || l.city === dash.city));
+      const [from, to] = periodRange(dash.days);
+      const list = mine.filter(l => (!dash.days || !l.createdAt || (Date.parse(l.createdAt) >= from && Date.parse(l.createdAt) < to)) && (!dash.product || l.product === dash.product) && (!dash.country || l.country === dash.country) && (!dash.city || l.city === dash.city));
       const count = st => list.filter(l => [].concat(st).includes(l.status)).length;
       const pct = (n, t) => t ? Math.round(n * 100 / t) : 0;
       const sum = arr => arr.reduce((a, l) => a + (Number(l.price) || 0), 0);
@@ -13674,7 +13688,8 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         ${top.length ? '' : '<p class="text-center text-xs text-gray-400 py-6">Aucun produit sur la période.</p>'}</div>`;
       return `<div class="space-y-4 mb-5">
         <div class="flex flex-wrap gap-2">
-          <select onchange="dash.days=this.value; renderMain();" aria-label="Période" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold">${[['7','7 derniers jours'],['30','30 derniers jours'],['','Toute la période']].map(([v, t]) => `<option value="${v}" ${dash.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          <select onchange="dash.days=this.value; renderMain();" aria-label="Période" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold">${[['1','Aujourd’hui'],['7','7 derniers jours'],['30','30 derniers jours'],['lastMonth','Le mois dernier'],['year','Cette année'],['lastYear','L’année dernière'],['','Toute la période'],['custom','Période personnalisée']].map(([v, t]) => `<option value="${v}" ${dash.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          ${['from', 'to'].map(k => `<label class="flex items-center gap-1.5 text-xs font-semibold">${k === 'from' ? 'Du' : 'Au'}<input type="date" value="${dash[k]}" onchange="dash.${k}=this.value; dash.days='custom'; renderMain();" class="h-9 px-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs dark:[color-scheme:dark]" /></label>`).join('')}
           ${pick('product', 'Tous les produits', uniq('product').map(v => [v, v]))}
           ${pick('country', 'Pays', uniq('country').map(v => [v, COUNTRIES[v]?.name || v]))}
           ${pick('city', 'Toutes les villes', uniq('city').map(v => [v, v]))}
