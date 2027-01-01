@@ -13871,14 +13871,19 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       other.required = on;
     }
     function leadProductOptions() {
-      const mine = INITIAL_PRODUCTS.filter(p => state.adoptions[p.id]);
-      return `<option value="">${mine.length ? 'Choisir un produit' : 'Aucun produit importé'}</option>` + mine.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title)}</option>`).join('');
+      const mine = [...dwProducts.filter(o => o.seller_id === currentUser?.id).map(o => ({ id: o.sku, title: o.name })), ...INITIAL_PRODUCTS.filter(p => state.adoptions[p.id])];
+      return `<option value="">${mine.length ? 'Choisir un produit' : 'Aucun produit'}</option>` + mine.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title)}</option>`).join('');
+    }
+    function findLeadProduct(value) {
+      const own = dwProducts.find(o => o.sku === value);
+      return own ? { title: own.name, sku: own.sku } : INITIAL_PRODUCTS.find(x => x.id === value);
     }
     function showLeadSku() {
-      const p = INITIAL_PRODUCTS.find(x => x.id === document.getElementById('nl-prod').value);
+      const p = findLeadProduct(document.getElementById('nl-prod').value);
       document.getElementById('nl-sku').textContent = p ? 'SKU : ' + p.sku : '';
     }
     function openNewLeadModal() {
+      if (sb && currentUser && dwProdUser !== currentUser.id) return loadOwnProducts().then(openNewLeadModal);
       openAppModal('Ajouter un prospect', `
         <form onsubmit="submitNewLead(event)" class="space-y-3 text-xs">
           <input id="nl-name" required placeholder="Nom complet du client" class="w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" />
@@ -13900,7 +13905,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
     function submitNewLead(e) {
       e.preventDefault();
-      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value === '__other' ? document.getElementById('nl-city-other').value.trim() : document.getElementById('nl-city').value, product: (p => p ? `${p.title} — SKU : ${p.sku}` : '')(INITIAL_PRODUCTS.find(x => x.id === document.getElementById('nl-prod').value)), sellerId: currentUser?.id, createdAt: new Date().toISOString(), qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
+      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value === '__other' ? document.getElementById('nl-city-other').value.trim() : document.getElementById('nl-city').value, product: (p => p ? `${p.title} — SKU : ${p.sku}` : '')(findLeadProduct(document.getElementById('nl-prod').value)), sellerId: currentUser?.id, createdAt: new Date().toISOString(), qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
       state.leads.unshift(_newLead);
       if (sb && currentUser) {
         const _cc = COUNTRY_CODES[_newLead.country];
@@ -13981,35 +13986,70 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
 
     // 4. PRODUCTS (Personal catalog)
+    let dwProducts = [], dwProdUser = null, dwProdError = '';
+    async function loadOwnProducts() {
+      if (!sb || !currentUser) return;
+      dwProdUser = currentUser.id;
+      let q = sb.from('dw_products').select('*').order('created_at', { ascending: false });
+      if (!isAdmin()) q = q.eq('seller_id', currentUser.id);
+      const { data, error } = await q;
+      dwProducts = data || []; dwProdError = error ? error.message : '';
+      if (['products', 'customer-stock'].includes(state.route)) renderMain();
+    }
     function renderProductsPage() {
-      const adoptedIds = Object.keys(state.adoptions);
-      return `
-        <div class="space-y-5 animate-fade-in">
-          ${pageHeader('Produits', 'Votre catalogue actif synchronisé avec DROP WIN All', `<button type="button" onclick="navigateTo('coddrop')" class="px-4 h-9 rounded-xl bg-[#7612E8] hover:bg-[#5E0EC0] text-white text-xs font-semibold transition">+ Importer depuis DROP WIN All</button>`)}
-          <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden overflow-x-auto">
-            <table class="w-full text-xs min-w-[700px]">
-              <thead class="bg-gray-50 dark:bg-gray-800/60 text-[11px] font-bold uppercase text-gray-400">
-                <tr><th class="text-left px-4 py-3">Produit</th><th class="text-left px-4 py-3">SKU</th><th class="text-right px-4 py-3">Cession</th><th class="text-right px-4 py-3">Mon prix</th><th class="text-left px-4 py-3">Boutique</th><th class="text-right px-4 py-3">Actions</th></tr>
-              </thead>
-              <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                ${adoptedIds.map(id => {
-                  const p = INITIAL_PRODUCTS.find(x => x.id === id);
-                  const a = state.adoptions[id];
-                  if (!p) return '';
-                  return `
-                    <tr>
-                      <td class="px-4 py-3 flex items-center gap-3"><img src="${p.images[0]}" class="w-10 h-10 rounded-lg object-contain bg-white border p-0.5 shrink-0" alt="" /><span class="font-semibold truncate max-w-[220px]">${escapeHtml(p.title)}</span></td>
-                      <td class="px-4 py-3 font-mono">${p.sku}</td>
-                      <td class="px-4 py-3 text-right">${fmtPrice(p.price)}</td>
-                      <td class="px-4 py-3 text-right font-bold text-[#7612E8] dark:text-purple-400">${fmtPrice(a.sellingPrice)}</td>
-                      <td class="px-4 py-3">${a.store || '<span class="text-amber-600">À choisir</span>'}</td>
-                      <td class="px-4 py-3 text-right"><button type="button" onclick="openEditModal('${p.id}')" class="px-2.5 h-7 rounded-lg border border-gray-200 dark:border-gray-700 font-semibold hover:bg-gray-100 dark:hover:bg-gray-800 mr-1">Modifier</button><button type="button" onclick="toggleImport('${p.id}')" class="px-2.5 h-7 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 font-semibold">Retirer</button></td>
-                    </tr>`;
-                }).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>`;
+      if (dwProdUser !== currentUser?.id) setTimeout(loadOwnProducts);
+      const admin = isAdmin();
+      const list = dwProducts.filter(x => !admin || !state.adminSellerFilter || x.seller_id === state.adminSellerFilter);
+      return `<div class="space-y-5 animate-fade-in">
+        ${pageHeader('Produits', admin ? 'Les produits ajoutés par les sellers' : 'Vos propres produits, visibles uniquement par vous et l’administrateur', admin ? '' : '<button type="button" onclick="openOwnProductModal()" class="px-4 h-9 rounded-xl bg-[#7612E8] text-white text-xs font-semibold">+ Ajouter un produit</button>')}
+        ${dwProdError ? `<p class="text-xs text-red-600">${escapeHtml(dwProdError)}</p>` : ''}
+        <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-x-auto">
+          <table class="w-full text-xs min-w-[640px]"><thead class="text-[11px] font-bold uppercase text-gray-400"><tr>${['Produit', 'SKU', ...(admin ? ['Seller'] : []), 'Prix de vente', 'Lien', 'Actions'].map(h => `<th class="text-left px-4 py-3">${h}</th>`).join('')}</tr></thead>
+          <tbody class="divide-y divide-gray-100 dark:divide-gray-800">${list.map(x => `<tr>
+            <td class="px-4 py-3"><div class="flex items-center gap-3">${x.image ? `<img src="${escapeHtml(x.image)}" alt="" class="w-10 h-10 rounded-lg object-contain bg-white border" />` : '<span class="w-10 h-10 flex items-center justify-center">📦</span>'}<span class="font-semibold">${escapeHtml(x.name)}</span></div></td>
+            <td class="px-4 py-3 font-mono">${escapeHtml(x.sku)}</td>${admin ? `<td class="px-4 py-3">${escapeHtml(sellerName(x.seller_id))}</td>` : ''}
+            <td class="px-4 py-3 font-bold">${fmtPrice(x.price)}</td>
+            <td class="px-4 py-3">${/^https?:\/\//i.test(x.link || '') ? `<a href="${escapeHtml(x.link)}" target="_blank" rel="noopener" class="text-[#7612E8] underline">Voir</a>` : '—'}</td>
+            <td class="px-4 py-3"><button type="button" onclick="deleteOwnProduct(this, ${x.id})" class="px-2.5 h-7 rounded-lg text-red-600 font-semibold">Supprimer</button></td></tr>`).join('')}</tbody></table>
+          ${list.length ? '' : '<p class="text-center text-xs text-gray-400 py-8">Aucun produit pour le moment.</p>'}
+        </div></div>`;
+    }
+    function openOwnProductModal() {
+      const f = 'w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800';
+      openAppModal('Ajouter un produit', `<form onsubmit="saveOwnProduct(event)" class="space-y-3 text-xs">
+        <input id="op-name" required placeholder="Nom du produit" class="${f}" />
+        <input id="op-price" type="number" min="0" step="0.01" required placeholder="Prix de vente ($)" class="${f}" />
+        <input id="op-link" type="url" placeholder="Lien du produit (facultatif)" class="${f}" />
+        <label class="block">Photo (facultatif)<input id="op-image" type="file" accept="image/*" class="block mt-1" /></label>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeAppModal()" class="px-4 h-9 rounded-lg border border-gray-200 dark:border-gray-700 font-semibold">Annuler</button><button type="submit" class="px-4 h-9 rounded-lg bg-[#7612E8] text-white font-semibold">Ajouter</button></div>
+      </form>`);
+    }
+    // photo reduite a 300 px pour rester legere
+    async function smallImage(file) {
+      if (!file) return null;
+      const img = await createImageBitmap(file);
+      const k = Math.min(1, 300 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.8);
+    }
+    async function saveOwnProduct(e) {
+      e.preventDefault();
+      if (!sb || !currentUser) return;
+      const v = k => document.getElementById('op-' + k).value.trim();
+      let image = null;
+      try { image = await smallImage(document.getElementById('op-image').files[0]); } catch (err) { return showToast('Image illisible', 'error'); }
+      const sku = 'CL-' + Date.now().toString(36).toUpperCase();
+      const { error } = await sb.from('dw_products').insert({ seller_id: currentUser.id, name: v('name'), sku, price: Number(v('price')), link: v('link'), image });
+      if (error) return showToast('Produit non enregistré : ' + error.message, 'error');
+      closeAppModal(); showToast('Produit ajouté', 'success'); loadOwnProducts();
+    }
+    async function deleteOwnProduct(button, id) {
+      if (button.dataset.sure !== '1') { button.dataset.sure = '1'; button.textContent = 'Confirmer ?'; return; }
+      const { error } = await sb.from('dw_products').delete().eq('id', id);
+      if (error) return showToast('Suppression impossible : ' + error.message, 'error');
+      loadOwnProducts();
     }
 
     // 5. STORES (Boutiques)
@@ -14057,28 +14097,109 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
 
     // 6. CUSTOMER STOCK
+    let dwStock = [], dwStockUser = null, dwStockError = '';
+    const stk = { q: '', tab: 'all', page: 1, size: 20 };
+    const RESERVED_STATUSES = ['Confirmé','Reconfirmé','Rupture à transférer','Préparé','Ramassé','Expédié','Reporté (livraison)','Pas de réponse (livraison)','Injoignable (livraison)','En retour'];
+    async function loadStockLines() {
+      if (!sb || !currentUser) return;
+      dwStockUser = currentUser.id;
+      let q = sb.from('dw_stock').select('*').order('created_at', { ascending: false });
+      if (!isAdmin()) q = q.eq('seller_id', currentUser.id);
+      const { data, error } = await q;
+      dwStock = data || []; dwStockError = error ? error.message : '';
+      if (state.route === 'customer-stock') renderMain();
+    }
+    function stockRows() {
+      if (dwProdUser !== currentUser?.id) setTimeout(loadOwnProducts);
+      const pending = dwProducts.filter(o => !dwStock.some(x => x.sku === o.sku)).map(o => ({ id: 0, seller_id: o.seller_id, product: o.name, sku: o.sku, country: '', warehouse: '', initial: 0, transit: 0, damaged: 0, price: 0, stopped: false, pending: true, created_at: o.created_at, updated_at: o.created_at }));
+      return [...dwStock, ...pending].filter(x => !isAdmin() || !state.adminSellerFilter || x.seller_id === state.adminSellerFilter).map(x => {
+        const own_ = dwProducts.find(y => y.sku === x.sku);
+        const prod = INITIAL_PRODUCTS.find(y => y.sku === x.sku) || (own_?.image ? { images: [own_.image] } : null);
+        const own = state.leads.filter(l => (isAdmin() ? l.sellerId === x.seller_id : true) && l.country === x.country &&
+          (l.product === x.product || String(l.product).includes(`SKU : ${x.sku}`) && String(l.product).endsWith(x.sku)));
+        const qty = list => own.filter(l => list.includes(l.status)).reduce((a, l) => a + (Number(l.qty) || 1), 0);
+        const livre = qty(['Livré']), reserve = qty(RESERVED_STATUSES);
+        const dispo = x.initial - livre - reserve - x.damaged;
+        const reste = Math.max(x.initial - livre - x.damaged, 0);
+        const old = Date.now() - Date.parse(x.created_at) > 30 * 864e5;
+        const status = x.pending ? 'En attente de stock' : x.stopped ? 'Arrêté' : dispo <= 0 ? 'Rupture' : dispo <= 5 ? 'Stock faible' : 'En stock';
+        return { ...x, img: prod?.images?.[0] || '', livre, reserve, dispo, stock: Math.max(x.initial - livre, 0), value: reste * x.price, status, dead: !x.stopped && livre === 0 && old && dispo > 0 };
+      });
+    }
     function renderCustomerStockPage() {
-      const hubs = [
-        { hub: 'Abidjan', country: "Côte d'Ivoire", units: 1420, capacity: 2000, alerts: 1 },
-        { hub: 'Douala', country: 'Cameroon', units: 980, capacity: 1500, alerts: 2 },
-        { hub: 'Brazzaville', country: 'Congo', units: 640, capacity: 1000, alerts: 0 },
-        { hub: 'Kinshasa', country: 'DR Congo', units: 890, capacity: 1500, alerts: 1 },
-      ];
-      return `
-        <div class="space-y-5 animate-fade-in">
-          ${pageHeader('Stock clients', 'Suivez les niveaux de stock par entrepôt DROP WIN All', `<button type="button" onclick="showToast('Demande de réapprovisionnement envoyée', 'success')" class="px-4 h-9 rounded-xl bg-[#7612E8] text-white text-xs font-semibold">Demander un réappro</button>`)}
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            ${hubs.map(h => {
-              const pct = Math.round((h.units/h.capacity)*100);
-              return `
-                <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-5 space-y-3">
-                  <div class="flex items-center justify-between"><span class="text-sm font-bold">${COUNTRIES[h.country]?.flag} ${h.hub}</span><span class="text-xs font-semibold ${h.alerts>0?'text-amber-600':'text-emerald-600'}">${h.alerts>0?h.alerts+' alerte(s)':'OK'}</span></div>
-                  <p class="text-2xl font-extrabold">${h.units} <span class="text-xs font-normal text-gray-400">/ ${h.capacity}</span></p>
-                  <div class="w-full h-2 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden"><div class="h-full rounded-full bg-[#7612E8]" style="width:${pct}%"></div></div>
-                </div>`;
-            }).join('')}
+      if (dwStockUser !== currentUser?.id) setTimeout(loadStockLines);
+      const admin = isAdmin(), rows = stockRows();
+      const sum = k => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+      const tabs = [['all','Tous', () => true], ['ok','En stock', r => r.status === 'En stock'], ['low','Stock faible', r => r.status === 'Stock faible'], ['out','Rupture', r => r.status === 'Rupture'], ['stop','Arrêté', r => r.status === 'Arrêté'], ['dead','Stock mort', r => r.dead]];
+      const test = tabs.find(t => t[0] === stk.tab)[2], q = stk.q.trim().toLowerCase();
+      const list = rows.filter(r => test(r) && (!q || (r.product + ' ' + r.sku).toLowerCase().includes(q)));
+      const pages = Math.max(1, Math.ceil(list.length / stk.size));
+      stk.page = Math.min(stk.page, pages);
+      const shown = list.slice((stk.page - 1) * stk.size, stk.page * stk.size);
+      const card = (label, value, note = '', wide = '') => `<div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 ${wide}"><p class="text-[11px] text-gray-400">${label}</p><p class="text-lg font-bold mt-1">${value}</p>${note ? `<p class="text-[10px] text-gray-400">${note}</p>` : ''}</div>`;
+      const day = v => new Date(v).toLocaleDateString('fr-FR');
+      const head = ['Photo', 'Produit / SKU', ...(admin ? ['Seller'] : []), 'Pays', 'Entrepôt', 'Initial', 'Livré', 'Réservé', 'Disponible', 'Endommagé', 'Prix d’achat', 'Valeur totale', 'Créé le', 'Dernière modif', 'Statut', ...(admin ? ['Actions'] : [])];
+      const btn = 'px-3 h-8 rounded-lg border border-gray-200 dark:border-gray-700 text-[11px] font-semibold';
+      return `<div class="space-y-3 animate-fade-in">
+        ${pageHeader('Mon stock', `${new Set(rows.map(r => r.sku)).size} SKU · Niveaux de stock de vos produits dans tous les entrepôts`, admin ? '<button type="button" onclick="openStockModal()" class="px-4 h-9 rounded-xl bg-[#7612E8] text-white text-xs font-semibold">+ Ajouter du stock</button>' : '')}
+        ${dwStockError ? `<p class="text-xs text-red-600">${escapeHtml(dwStockError)}</p>` : ''}
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">${card('Total SKU', new Set(rows.map(r => r.sku)).size)}${card('Stock', sum('stock'))}${card('Livré', sum('livre'))}${card('Réservé', sum('reserve'))}${card('Disponible', sum('dispo'))}
+          ${card('En transit', sum('transit'))}${card('Endommagé', sum('damaged'))}${card('Total produits', new Set(rows.map(r => r.product)).size, 'Produits distincts')}${card('Valeur totale', fmtPrice(sum('value')), 'Converti en USD', 'col-span-2')}</div>
+        <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl">
+          <div class="p-3 border-b border-gray-100 dark:border-gray-800 flex flex-wrap gap-2">
+            <input value="${escapeHtml(stk.q)}" onchange="stk.q=this.value; stk.page=1; renderMain();" placeholder="Rechercher un produit, SKU..." class="flex-1 min-w-[200px] h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs" />
+            ${admin ? `<select onchange="state.adminSellerFilter=this.value; renderMain();" aria-label="Filtrer par seller" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold"><option value="">Tous les sellers</option>${(state.adminUsers || []).filter(u => u.id !== currentUser.id).map(u => `<option value="${u.id}" ${state.adminSellerFilter === u.id ? 'selected' : ''}>${escapeHtml(u.full_name || u.email)}</option>`).join('')}</select>` : ''}
           </div>
-        </div>`;
+          <div class="p-3 flex flex-wrap gap-2">${tabs.map(([id, label, f]) => `<button type="button" onclick="stk.tab='${id}'; stk.page=1; renderMain();" class="${btn} ${stk.tab === id ? 'border-[#7612E8] text-[#7612E8] dark:text-purple-300' : ''}">${label} <span class="text-gray-400">${rows.filter(f).length}</span></button>`).join('')}</div>
+          <div class="overflow-x-auto"><table class="w-full text-xs min-w-[1200px] whitespace-nowrap"><thead class="text-[10px] font-bold uppercase text-gray-400 bg-gray-50 dark:bg-gray-800/60"><tr>${head.map(h => `<th class="text-left px-3 py-3">${h}</th>`).join('')}</tr></thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-800">${shown.map(r => `<tr>
+              <td class="px-3 py-2">${r.img ? `<img src="${r.img}" alt="" class="w-9 h-9 object-contain rounded bg-white" />` : '—'}</td>
+              <td class="px-3 py-2"><p class="font-semibold">${escapeHtml(r.product)}</p><p class="text-[10px] text-gray-400">${escapeHtml(r.sku)}</p></td>${admin ? `<td class="px-3 py-2">${escapeHtml(sellerName(r.seller_id))}</td>` : ''}
+              <td class="px-3 py-2">${escapeHtml(r.country)}</td><td class="px-3 py-2">${escapeHtml(r.warehouse || '—')}</td>
+              <td class="px-3 py-2">${r.initial}</td><td class="px-3 py-2">${r.livre}</td><td class="px-3 py-2">${r.reserve}</td><td class="px-3 py-2 font-bold">${r.dispo}</td><td class="px-3 py-2">${r.damaged}</td>
+              <td class="px-3 py-2">${fmtPrice(r.price)}</td><td class="px-3 py-2">${fmtPrice(r.value)}</td><td class="px-3 py-2">${day(r.created_at)}</td><td class="px-3 py-2">${day(r.updated_at)}</td><td class="px-3 py-2">${r.status}</td>
+              ${admin ? `<td class="px-3 py-2"><button type="button" onclick="openStockModal(${r.id}, '${r.sku}')" class="${btn}">${r.pending ? 'Ajouter' : 'Modifier'}</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
+          ${shown.length ? '' : '<div class="text-center py-10"><p class="text-2xl">📦</p><p class="text-xs font-bold mt-2">Aucune ligne de stock</p><p class="text-[11px] text-gray-400">Aucun résultat pour ces filtres.</p></div>'}
+          <div class="p-3 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400">
+            <label>Afficher : <select onchange="stk.size=Number(this.value); stk.page=1; renderMain();" class="${btn} bg-white dark:bg-gray-800">${[20, 50, 100].map(n => `<option ${stk.size === n ? 'selected' : ''}>${n}</option>`).join('')}</select> lignes par page</label>
+            <span class="flex items-center gap-2">Page ${stk.page} / ${pages}<button type="button" onclick="stk.page=Math.max(1, stk.page-1); renderMain();" class="${btn}">Précédent</button><button type="button" onclick="stk.page++; renderMain();" class="${btn}">Suivant</button></span>
+          </div>
+        </div></div>`;
+    }
+    function openStockModal(id, sku) {
+      if (!isAdmin()) return;
+      const waiting = !id && dwProducts.find(o => o.sku === sku);
+      const x = dwStock.find(r => r.id === id) || (waiting ? { sku, seller_id: waiting.seller_id } : {});
+      const f = 'w-full h-10 px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800';
+      const opt = (v, t, cur) => `<option value="${escapeHtml(v)}" ${v === cur ? 'selected' : ''}>${escapeHtml(t)}</option>`;
+      const num = (key, label, val) => `<label class="block">${label}<input id="st-${key}" type="number" min="0" step="${key === 'price' ? '0.01' : '1'}" required value="${val ?? 0}" class="${f}" /></label>`;
+      openAppModal(id ? 'Modifier le stock' : 'Ajouter du stock', `<form onsubmit="saveStockLine(event, ${id || 0})" class="space-y-3 text-xs">
+        <label class="block">Seller<select id="st-seller" required class="${f}"><option value="">Choisir</option>${(state.adminUsers || []).filter(u => u.id !== currentUser.id).map(u => opt(u.id, u.full_name || u.email, x.seller_id || state.adminSellerFilter)).join('')}</select></label>
+        <label class="block">Produit<select id="st-product" required class="${f}"><option value="">Choisir</option>${dwProducts.map(y => opt(y.sku, `${y.name} (${sellerName(y.seller_id)})`, x.sku)).join('')}${INITIAL_PRODUCTS.map(y => opt(y.sku, `${y.title} (${y.sku})`, x.sku)).join('')}</select></label>
+        <div class="grid grid-cols-2 gap-3"><label class="block">Pays<select id="st-country" class="${f}">${Object.keys(COUNTRIES).map(k => opt(countryName(k), COUNTRIES[k].label || k, x.country)).join('')}</select></label>
+        <label class="block">Entrepôt<input id="st-warehouse" value="${escapeHtml(x.warehouse || '')}" class="${f}" /></label>
+        ${num('initial', 'Quantité initiale', x.initial)}${num('transit', 'En transit', x.transit)}${num('damaged', 'Endommagé', x.damaged)}${num('price', 'Prix d’achat ($)', x.price)}</div>
+        <label class="flex items-center gap-2"><input id="st-stopped" type="checkbox" ${x.stopped ? 'checked' : ''} /> Produit arrêté</label>
+        <div class="flex justify-between gap-2 pt-2">${id ? `<button type="button" onclick="deleteStockLine(this, ${id})" class="px-4 h-9 rounded-lg border border-red-500 text-red-500 font-semibold">Supprimer</button>` : '<span></span>'}<button type="submit" class="px-4 h-9 rounded-lg bg-[#7612E8] text-white font-semibold">Enregistrer</button></div>
+      </form>`);
+    }
+    async function saveStockLine(e, id) {
+      e.preventDefault();
+      const v = k => document.getElementById('st-' + k).value;
+      const mine = dwProducts.find(y => y.sku === v('product'));
+      if (mine && mine.seller_id !== v('seller')) return showToast('Ce produit appartient à un autre seller', 'error');
+      const prod = mine ? { title: mine.name, sku: mine.sku } : INITIAL_PRODUCTS.find(y => y.sku === v('product'));
+      if (!prod || !sb) return;
+      const row = { seller_id: v('seller'), product: prod.title, sku: prod.sku, country: v('country'), warehouse: v('warehouse').trim(), initial: Number(v('initial')), transit: Number(v('transit')), damaged: Number(v('damaged')), price: Number(v('price')), stopped: document.getElementById('st-stopped').checked, updated_at: new Date().toISOString() };
+      const { error } = id ? await sb.from('dw_stock').update(row).eq('id', id) : await sb.from('dw_stock').insert(row);
+      if (error) return showToast('Stock non enregistré : ' + error.message, 'error');
+      closeAppModal(); showToast('Stock enregistré', 'success'); loadStockLines();
+    }
+    async function deleteStockLine(button, id) {
+      if (button.dataset.sure !== '1') { button.dataset.sure = '1'; button.textContent = 'Confirmer la suppression'; return; }
+      const { error } = await sb.from('dw_stock').delete().eq('id', id);
+      if (error) return showToast('Suppression impossible : ' + error.message, 'error');
+      closeAppModal(); loadStockLines();
     }
 
     // 7. SHIPMENTS (Expéditions)
