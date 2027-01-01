@@ -14316,6 +14316,65 @@ function envoyer() {
   }
   lock.releaseLock();
 }`;
+    const YOUCAN_SCRIPT = `const LIEN = '__LIEN__';
+const NOMS = {
+  id: ['order id'],
+  name: ['full name'],
+  first: ['first name'],
+  last: ['last name'],
+  phone: ['phone'],
+  city: ['city','address city'],
+  country: ['country','address country'],
+  product: ['product name'],
+  quantity: ['total quantity'],
+  total: ['total charge','total']
+};
+
+function colonnes(sheet) {
+  const titres = sheet.getDataRange().getDisplayValues()[0].map(t => t.trim().toLowerCase());
+  const col = {};
+  Object.keys(NOMS).forEach(k => {
+    for (const n of NOMS[k]) {
+      const i = titres.indexOf(n);
+      if (i !== -1) { col[k] = i; break; }
+    }
+  });
+  if ((col.name === undefined && col.first === undefined) || col.phone === undefined) throw new Error('Colonnes Full name ou Phone introuvables : ' + titres.join(' | '));
+  let etat = titres.indexOf('dropwin');
+  if (etat === -1) { etat = titres.length; sheet.getRange(1, etat + 1).setValue('dropwin'); }
+  return { col: col, etat: etat };
+}
+
+function installer() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  const c = colonnes(sheet);
+  const rows = sheet.getDataRange().getDisplayValues();
+  // les anciennes commandes ne sont pas envoyees
+  for (let i = 1; i < rows.length; i++) sheet.getRange(i + 1, c.etat + 1).setValue('ancien');
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('envoyer').timeBased().everyMinutes(1).create();
+}
+
+function envoyer() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  const c = colonnes(sheet);
+  const rows = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const nom = r[c.col.name] || [r[c.col.first], r[c.col.last]].filter(Boolean).join(' ');
+    if (r[c.etat] === 'OK' || r[c.etat] === 'ancien' || !nom || !r[c.col.phone]) continue;
+    const data = { country: 'MA' };
+    Object.keys(c.col).forEach(k => { if (r[c.col[k]]) data[k] = r[c.col[k]]; });
+    data.name = nom;
+    // nombre sans symbole de devise ni separateur de milliers
+    if (data.total) data.total = data.total.replace(/[^0-9.,]/g, '').replace(/,(?=[0-9]{3})/g, '').replace(',', '.');
+    const res = UrlFetchApp.fetch(LIEN, { method: 'post', contentType: 'application/json', payload: JSON.stringify(data), muteHttpExceptions: true });
+    sheet.getRange(i + 1, c.etat + 1).setValue(res.getResponseCode() === 200 ? 'OK' : 'Erreur ' + res.getResponseCode());
+  }
+  lock.releaseLock();
+}`;
     function copyField(id) {
       const el = document.getElementById(id);
       el.select();
@@ -14340,14 +14399,23 @@ function envoyer() {
           'C’est terminé. Chaque nouvelle ligne avec un nom et un téléphone arrive dans Prospects en une minute environ.']],
         shopify: ['Connecter Shopify', [link, 'Shopify : <b>Paramètres → Notifications → Webhooks → Créer un webhook</b>.', 'Événement : <b>Création de commande</b>. Format : <b>JSON</b>.', 'Collez le lien, puis <b>Enregistrer</b>.']],
         woo: ['Connecter WooCommerce', [link, '<b>WooCommerce → Réglages → Avancé → Webhooks → Ajouter</b>.', 'Statut : <b>Actif</b>. Sujet : <b>Commande créée</b>.', 'Collez le lien dans <b>URL de livraison</b>, puis enregistrez.']],
+        youcan: ['Connecter YouCan', [
+          'Dans YouCan : <b>Apps → Google Sheets</b>. Connectez votre compte Google puis créez la feuille de commandes.',
+          'Dans « Selected fields », ajoutez : <b>Order ID, Full name, Phone, Country, City, Product name, Total quantity, Total charge</b>. Enregistrez.',
+          'Ouvrez cette feuille, puis <b>Extensions → Apps Script</b>.',
+          `Effacez tout, puis collez ce code :<br>${copy('hg-script', YOUCAN_SCRIPT.replace('__LIEN__', url), 'Copier le code', 6)}`,
+          'Cliquez sur <b>Enregistrer</b>, choisissez <b>installer</b>, cliquez sur <b>Exécuter</b> et autorisez.',
+          'Les nouvelles commandes arrivent ensuite dans Prospects en une minute environ.']],
         webhook: ['Webhook & API', [link, 'Envoyez une requête <b>POST</b> (JSON) avec : name, phone, city, country, product, quantity, total.']]
       };
       const [title, steps] = guides[key];
+      if (!steps) return;
       openAppModal(title, `<ol class="list-decimal pl-5 space-y-3 text-xs max-h-[65vh] overflow-y-auto">${steps.map(x => `<li class="space-y-2">${x}</li>`).join('')}</ol>`);
     }
     function renderIntegrationsPage() {
       if (dwTokenUser !== currentUser?.id && !dwTokenError) loadHookToken();
       const items = [
+        ['youcan', 'YouCan', ''],
         ['shopify', 'Shopify', 'Paramètres > Notifications > Webhooks > Créer un webhook. Événement : Création de commande. Format : JSON.'],
         ['woo', 'WooCommerce', 'WooCommerce > Réglages > Avancé > Webhooks > Ajouter. Statut : Actif. Sujet : Commande créée.'],
         ['sheet', 'Google Sheets', 'Script Apps Script qui envoie chaque ligne : name, phone, city, country, product, quantity, total.'],
