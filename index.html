@@ -14280,19 +14280,36 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
 
     // 14. INTEGRATIONS
+    let dwToken = null, dwTokenUser = null, dwTokenError = '';
+    async function loadHookToken() {
+      const id = currentUser?.id;
+      if (!sb || !id || dwTokenUser === id) return;
+      dwTokenUser = id; dwToken = null; dwTokenError = '';
+      let r = await sb.from('dw_tokens').select('token').eq('user_id', id).maybeSingle();
+      if (!r.error && !r.data) r = await sb.from('dw_tokens').insert({ user_id: id }).select('token').single();
+      if (r.error) { dwTokenError = r.error.message; dwTokenUser = null; } else dwToken = r.data.token;
+      if (state.route === 'integrations') renderMain();
+    }
     function renderIntegrationsPage() {
-      return `
-        <div class="space-y-5 animate-fade-in">
-          ${pageHeader('Intégrations', 'Connectez vos boutiques, pixels publicitaires et outils externes')}
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            ${state.integrations.map((it, idx) => `
-              <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-5 flex flex-col gap-3">
-                <div class="flex items-center justify-between"><h3 class="text-sm font-bold">${it.name}</h3><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${it.connected?'bg-emerald-100 text-emerald-700':'bg-gray-100 text-gray-500'}">${it.connected?'Connecté':'Non connecté'}</span></div>
-                <p class="text-xs text-[#667085] dark:text-gray-400 flex-1">${it.desc}</p>
-                <button type="button" onclick="state.integrations[${idx}].connected=!state.integrations[${idx}].connected; saveState('integrations', state.integrations); renderMain(); showToast('${it.name} mis à jour', 'info');" class="w-full h-9 rounded-xl text-xs font-semibold transition ${it.connected?'border border-gray-200 dark:border-gray-700 hover:bg-red-50 hover:text-red-600':'bg-[#7612E8] hover:bg-[#5E0EC0] text-white'}">${it.connected?'Déconnecter':'Connecter'}</button>
-              </div>`).join('')}
-          </div>
-        </div>`;
+      if (dwTokenUser !== currentUser?.id && !dwTokenError) loadHookToken();
+      const items = [
+        ['shopify', 'Shopify', 'Paramètres > Notifications > Webhooks > Créer un webhook. Événement : Création de commande. Format : JSON.'],
+        ['woo', 'WooCommerce', 'WooCommerce > Réglages > Avancé > Webhooks > Ajouter. Statut : Actif. Sujet : Commande créée.'],
+        ['sheet', 'Google Sheets', 'Script Apps Script qui envoie chaque ligne : name, phone, city, country, product, quantity, total.'],
+        ['webhook', 'Webhook & API', 'Envoyez en POST (JSON) : name, phone, city, country, product, quantity, total.']
+      ];
+      return `<div class="space-y-5 animate-fade-in">
+        ${pageHeader('Intégrations', 'Les commandes de vos boutiques arrivent directement dans Prospects')}
+        ${dwTokenError ? `<p class="text-xs text-red-600">${escapeHtml(dwTokenError)}</p>` : ''}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${items.map(([key, name, help]) => `
+          <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-5 space-y-3">
+            <h3 class="text-sm font-bold">${name}</h3>
+            <p class="text-xs text-gray-500 dark:text-gray-400">${help}</p>
+            <input readonly dir="ltr" onclick="this.select()" value="${dwToken ? `${SUPABASE_URL}/functions/v1/hook?token=${dwToken}&source=${key}` : 'Chargement…'}" class="w-full h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-[11px] font-mono" />
+          </div>`).join('')}
+        </div>
+        <p class="text-[11px] text-gray-400">Ce lien est personnel : ne le partagez pas.</p>
+      </div>`;
     }
 
     // 15. ACCESS / TEAM (+ Manual Seller Approval Queue)
