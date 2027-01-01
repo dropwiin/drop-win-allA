@@ -143,6 +143,8 @@
       to { opacity: 1; transform: translateY(0); }
     }
     .animate-fade-in { animation: fadeIn 0.2s ease-out; }
+    #main-content.dw-still .animate-fade-in { animation: none; }
+    html { scrollbar-gutter: stable; }
     @media (max-width: 1023px) {
       #sidebar { transform: translateX(-100%); }
       #sidebar.mobile-open { transform: translateX(0); }
@@ -12878,6 +12880,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     function renderMain() {
       updateImpersonationBanner();
       const container = document.getElementById('main-content');
+      const page = `${state.route}|${state.selectedProductId || ''}|${state.activeTab || ''}`;
+      container.classList.toggle('dw-still', container.dataset.page === page);
+      container.dataset.page = page;
       if (state.route !== 'coddrop') {
         container.innerHTML = renderSecondaryPage(state.route);
         return;
@@ -15875,6 +15880,8 @@ function envoyer() {
         // no Supabase calls inside this callback: they deadlock the login, so run them after it returns
         sb.auth.onAuthStateChange((event, session) => { setTimeout(async () => {
           if (event === 'SIGNED_IN' && session && session.user && !isRecovery) {
+            const dejaOuvert = currentUser?.id === session.user.id && !document.getElementById('app').classList.contains('hidden');
+            if (dejaOuvert) { currentUser = session.user; return; }
             try { sessionStorage.removeItem('dropwin_auth_intent'); } catch (e) {}
             currentUser = session.user;
             updateAuthUI();
