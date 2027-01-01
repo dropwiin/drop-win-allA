@@ -13659,6 +13659,60 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       // 1 = aujourd'hui, 7 = aujourd'hui et les 6 jours precedents
       return key ? [t(y, m, d - Number(key) + 1), t(y, m, d + 1)] : [0, Infinity];
     }
+    const cal = { open: false, y: 0, m: 0, a: '', b: '' };
+    const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const frDay = v => v.split('-').reverse().join('/');
+    function toggleCalendar() {
+      cal.open = !cal.open;
+      const d = dash.days === 'custom' && dash.from ? new Date(dash.from + 'T00:00') : new Date();
+      Object.assign(cal, { y: d.getFullYear(), m: d.getMonth(), a: dash.days === 'custom' ? dash.from : '', b: dash.days === 'custom' ? dash.to : '' });
+      renderMain();
+    }
+    function moveCalendar(step) {
+      const d = new Date(cal.y, cal.m + step, 1);
+      cal.y = d.getFullYear(); cal.m = d.getMonth();
+      renderMain();
+    }
+    // premier clic : debut de la periode, deuxieme clic : fin
+    function pickDay(v) {
+      if (!cal.a || cal.b) { cal.a = v; cal.b = ''; }
+      else if (v < cal.a) { cal.b = cal.a; cal.a = v; }
+      else cal.b = v;
+      renderMain();
+    }
+    function applyCalendar() {
+      if (!cal.a) return;
+      Object.assign(dash, { days: 'custom', from: cal.a, to: cal.b || cal.a });
+      cal.open = false;
+      renderMain();
+    }
+    function renderCalendar() {
+      const label = dash.days === 'custom' && dash.from ? `${frDay(dash.from)} - ${frDay(dash.to)}` : 'Personnalisé';
+      const button = `<button type="button" onclick="toggleCalendar()" class="h-9 px-3 rounded-xl border text-xs font-semibold bg-white dark:bg-[#111827] ${cal.open || dash.days === 'custom' ? 'border-[#7612E8]' : 'border-gray-200 dark:border-gray-700'}">📅 ${label}</button>`;
+      if (!cal.open) return `<div>${button}</div>`;
+      const start = new Date(cal.y, cal.m, 1);
+      const offset = (start.getDay() + 6) % 7;
+      const cells = Math.ceil((offset + new Date(cal.y, cal.m + 1, 0).getDate()) / 7) * 7;
+      const today = isoDay(new Date());
+      const title = start.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+      const arrow = (step, sign, name) => `<button type="button" onclick="moveCalendar(${step})" aria-label="${name}" class="w-8 h-8 rounded-lg border border-gray-200 dark:border-gray-700 font-bold">${sign}</button>`;
+      const days = Array.from({ length: cells }, (_, i) => {
+        const d = new Date(cal.y, cal.m, i - offset + 1), v = isoDay(d);
+        const edge = v === cal.a || v === cal.b, inside = cal.b && v > cal.a && v < cal.b;
+        const tone = edge ? 'bg-[#7612E8] text-white' : inside ? 'bg-[#7612E8]/20' : d.getMonth() !== cal.m ? 'text-gray-400 opacity-50' : v === today ? 'text-[#7612E8] dark:text-purple-300' : '';
+        return `<button type="button" onclick="pickDay('${v}')" class="h-8 rounded-lg text-xs font-semibold ${tone}">${d.getDate()}</button>`;
+      }).join('');
+      return `<div class="relative">${button}
+        <div class="absolute left-0 top-11 z-30 w-72 p-3 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] shadow-xl">
+          <div class="flex items-center justify-between mb-3">${arrow(-1, '‹', 'Mois précédent')}<b class="text-sm">${title.charAt(0).toUpperCase() + title.slice(1)}</b>${arrow(1, '›', 'Mois suivant')}</div>
+          <div class="grid grid-cols-7 text-center text-[10px] font-bold text-gray-400 mb-1">${['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'].map(x => `<span>${x}</span>`).join('')}</div>
+          <div class="grid grid-cols-7 gap-0.5">${days}</div>
+          <div class="flex justify-end gap-2 mt-3 pt-3 border-t border-gray-100 dark:border-gray-800">
+            <button type="button" onclick="toggleCalendar()" class="px-3 h-8 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold">Annuler</button>
+            <button type="button" onclick="applyCalendar()" class="px-3 h-8 rounded-lg bg-[#7612E8] text-white text-xs font-semibold ${cal.a ? '' : 'opacity-40'}">Appliquer</button>
+          </div>
+        </div></div>`;
+    }
     function renderLeadStats() {
       const mine = state.leads.filter(l => !isAdmin() || !state.adminSellerFilter || l.sellerId === state.adminSellerFilter);
       const [from, to] = periodRange(dash.days);
@@ -13688,8 +13742,8 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         ${top.length ? '' : '<p class="text-center text-xs text-gray-400 py-6">Aucun produit sur la période.</p>'}</div>`;
       return `<div class="space-y-4 mb-5">
         <div class="flex flex-wrap gap-2">
-          <select onchange="dash.days=this.value; renderMain();" aria-label="Période" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold">${[['1','Aujourd’hui'],['7','7 derniers jours'],['30','30 derniers jours'],['lastMonth','Le mois dernier'],['year','Cette année'],['lastYear','L’année dernière'],['','Toute la période'],['custom','Période personnalisée']].map(([v, t]) => `<option value="${v}" ${dash.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-          ${['from', 'to'].map(k => `<label class="flex items-center gap-1.5 text-xs font-semibold">${k === 'from' ? 'Du' : 'Au'}<input type="date" value="${dash[k]}" onchange="dash.${k}=this.value; dash.days='custom'; renderMain();" class="h-9 px-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs dark:[color-scheme:dark]" /></label>`).join('')}
+          <select onchange="dash.days=this.value; renderMain();" aria-label="Période" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold">${[['1','Aujourd’hui'],['7','7 derniers jours'],['30','30 derniers jours'],['lastMonth','Le mois dernier'],['year','Cette année'],['lastYear','L’année dernière'],['','Toute la période'], ...(dash.days === 'custom' ? [['custom','Période personnalisée']] : [])].map(([v, t]) => `<option value="${v}" ${dash.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          ${renderCalendar()}
           ${pick('product', 'Tous les produits', uniq('product').map(v => [v, v]))}
           ${pick('country', 'Pays', uniq('country').map(v => [v, COUNTRIES[v]?.name || v]))}
           ${pick('city', 'Toutes les villes', uniq('city').map(v => [v, v]))}
