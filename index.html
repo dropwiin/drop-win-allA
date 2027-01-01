@@ -14382,6 +14382,14 @@ function envoyer() {
       if (navigator.clipboard) navigator.clipboard.writeText(el.value).catch(fallback); else fallback();
       showToast('Copié !', 'success');
     }
+    function hookColumns(key) {
+      const table = (head, rows) => `<div class="mb-3 overflow-x-auto"><p class="text-xs font-bold mb-1">${head}</p><table class="w-full text-[11px] border border-gray-200 dark:border-gray-700"><tbody>${rows.map(r => `<tr class="border-b border-gray-200 dark:border-gray-700"><td class="px-2 py-1 font-mono font-bold" dir="ltr">${r[0]}</td><td class="px-2 py-1">${r[1]}</td><td class="px-2 py-1 text-gray-400">${r[2]}</td></tr>`).join('')}</tbody></table></div>`;
+      const fields = [['name','Nom du client','Obligatoire'],['phone','Téléphone','Obligatoire'],['city','Ville','Conseillé'],['country','Pays (ex : MA)','Conseillé'],['product','Produit','Conseillé'],['quantity','Quantité','Conseillé'],['total','Montant total','Conseillé']];
+      if (key === 'youcan') return table('Colonnes à choisir dans YouCan (Selected fields)', [['Order ID','Numéro de commande','Conseillé'],['Full name','Nom du client','Obligatoire'],['Phone','Téléphone','Obligatoire'],['Country','Pays','Conseillé'],['City','Ville','Conseillé'],['Product name','Produit','Conseillé'],['Total quantity','Quantité','Conseillé'],['Total charge','Montant total','Conseillé']]);
+      if (key === 'sheet') return table('Colonnes du Google Sheet (créées par « installer »), de A à G', fields);
+      if (key === 'webhook') return table('Champs à envoyer', fields);
+      return `<p class="mb-3 text-xs font-bold">Aucune colonne à préparer : le nom, le téléphone, la ville, le pays, le produit, la quantité et le total sont envoyés automatiquement.</p>`;
+    }
     function openHookGuide(key) {
       if (!dwToken) return showToast('Lien en cours de chargement', 'info');
       const url = `${SUPABASE_URL}/functions/v1/hook?token=${dwToken}&source=${key}`;
@@ -14401,7 +14409,7 @@ function envoyer() {
         woo: ['Connecter WooCommerce', [link, '<b>WooCommerce → Réglages → Avancé → Webhooks → Ajouter</b>.', 'Statut : <b>Actif</b>. Sujet : <b>Commande créée</b>.', 'Collez le lien dans <b>URL de livraison</b>, puis enregistrez.']],
         youcan: ['Connecter YouCan', [
           'Dans YouCan : <b>Apps → Google Sheets</b>. Connectez votre compte Google puis créez la feuille de commandes.',
-          'Dans « Selected fields », ajoutez : <b>Order ID, Full name, Phone, Country, City, Product name, Total quantity, Total charge</b>. Enregistrez.',
+          'Dans « Selected fields », ajoutez les colonnes du tableau ci-dessus, sans changer leurs noms. Enregistrez.',
           'Ouvrez cette feuille, puis <b>Extensions → Apps Script</b>.',
           `Effacez tout, puis collez ce code :<br>${copy('hg-script', YOUCAN_SCRIPT.replace('__LIEN__', url), 'Copier le code', 6)}`,
           'Cliquez sur <b>Enregistrer</b>, choisissez <b>installer</b>, cliquez sur <b>Exécuter</b> et autorisez.',
@@ -14410,7 +14418,7 @@ function envoyer() {
       };
       const [title, steps] = guides[key];
       if (!steps) return;
-      openAppModal(title, `<ol class="list-decimal pl-5 space-y-3 text-xs max-h-[65vh] overflow-y-auto">${steps.map(x => `<li class="space-y-2">${x}</li>`).join('')}</ol>`);
+      openAppModal(title, `<div class="max-h-[65vh] overflow-y-auto">${hookColumns(key)}<ol class="list-decimal pl-5 space-y-3 text-xs">${steps.map(x => `<li class="space-y-2">${x}</li>`).join('')}</ol></div>`);
     }
     function renderIntegrationsPage() {
       if (dwTokenUser !== currentUser?.id && !dwTokenError) loadHookToken();
