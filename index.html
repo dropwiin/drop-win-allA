@@ -13580,7 +13580,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       if ((route === 'admin' || route === 'admin-users') && !isAdmin()) return renderDashboardPage();
       switch (route) {
         case 'admin': return renderAdminPage();
-        case 'dashboard': return renderDashboardPage();
+        case 'dashboard': return renderLeadStats() + renderDashboardPage();
         case 'leads': return renderLeadsPage();
         case 'orders': return renderOrdersPage();
         case 'products': return renderProductsPage();
@@ -13708,7 +13708,39 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
 
     // Statuts : seul l'admin peut les changer
-    const LEAD_STATUSES = ['En attente','Reporté','Confirmé','Livré','Injoignable','Annulé'];
+    const CALL_STATUSES = ['En attente','Reporté','À valider','Reconfirmé','Confirmé','Annulé','Hors zone','En attente de dépôt','Pas de réponse','Injoignable','Numéro invalide','Doublon','Expiré','Spam','Rupture stock'];
+    const SHIP_STATUSES = ['Rupture à transférer','Préparé','Ramassé','Expédié','Livré','En retour','Retourné','Refusé','Annulé (livraison)','Pas de réponse (livraison)','Injoignable (livraison)','Reporté (livraison)','Expiré (livraison)','Endommagé'];
+    const LEAD_STATUSES = [...CALL_STATUSES, ...SHIP_STATUSES];
+    const CONFIRMED_STATUSES = ['Confirmé','Reconfirmé', ...SHIP_STATUSES];
+    const dash = { days: '30', product: '', country: '', city: '' };
+    function renderLeadStats() {
+      const mine = state.leads.filter(l => !isAdmin() || !state.adminSellerFilter || l.sellerId === state.adminSellerFilter);
+      const since = dash.days ? Date.now() - Number(dash.days) * 864e5 : 0;
+      const list = mine.filter(l => (!l.createdAt || Date.parse(l.createdAt) >= since) && (!dash.product || l.product === dash.product) && (!dash.country || l.country === dash.country) && (!dash.city || l.city === dash.city));
+      const count = st => list.filter(l => l.status === st).length;
+      const pct = (n, t) => t ? Math.round(n * 100 / t) : 0;
+      const sum = arr => arr.reduce((a, l) => a + (Number(l.price) || 0), 0);
+      const confirmed = list.filter(l => CONFIRMED_STATUSES.includes(l.status));
+      const uniq = k => [...new Set(mine.map(l => l[k]).filter(Boolean))].sort();
+      const pick = (key, label, opts) => `<select onchange="dash.${key}=this.value; renderMain();" aria-label="${label}" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold"><option value="">${label}</option>${opts.map(([v, t]) => `<option value="${escapeHtml(v)}" ${dash[key] === v ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>`;
+      const card = 'bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4';
+      const tile = (label, n, total) => `<div class="border border-gray-200 dark:border-gray-800 rounded-xl p-3"><p class="text-[11px] font-semibold text-gray-500 dark:text-gray-400">${label}</p><p class="mt-1"><b class="text-lg">${n}</b> <span class="text-[10px] text-gray-400">${pct(n, total)}%</span></p><div class="h-1 rounded bg-gray-100 dark:bg-gray-800 mt-2"><div class="h-1 rounded bg-[#7612E8]" style="width:${pct(n, total)}%"></div></div></div>`;
+      const panel = (title, totalLabel, total, statuses) => `<div class="${card}"><h2 class="text-sm font-bold mb-3">${title}</h2><div class="rounded-xl bg-gray-100 dark:bg-gray-800 p-3 mb-3"><p class="text-xs font-bold">${totalLabel}</p><p class="text-2xl font-bold">${total}</p></div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${statuses.map(([label, st]) => tile(label, count(st), total)).join('')}</div></div>`;
+      const big = (label, value) => `<div class="${card}"><p class="text-xs text-gray-500">${label}</p><p class="text-2xl font-bold mt-2">${value}</p></div>`;
+      return `<div class="space-y-4 mb-5">
+        <div class="flex flex-wrap gap-2">
+          <select onchange="dash.days=this.value; renderMain();" aria-label="Période" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold">${[['7','7 derniers jours'],['30','30 derniers jours'],['','Toute la période']].map(([v, t]) => `<option value="${v}" ${dash.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          ${pick('product', 'Tous les produits', uniq('product').map(v => [v, v]))}
+          ${pick('country', 'Pays', uniq('country').map(v => [v, COUNTRIES[v]?.name || v]))}
+          ${pick('city', 'Toutes les villes', uniq('city').map(v => [v, v]))}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${big("Chiffre d'affaires (livrés)", fmtPrice(sum(list.filter(l => l.status === 'Livré'))))}${big('Montant confirmé', fmtPrice(sum(confirmed)))}${big('Taux de confirmation', pct(confirmed.length, list.length) + '%')}</div>
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          ${panel('Aperçu des leads', 'Total leads', list.length, CALL_STATUSES.map(x => [x, x]))}
+          ${panel('Performance logistique', 'Total commandes confirmées', confirmed.length, [['En attente', 'Confirmé'], ['Reconfirmé', 'Reconfirmé'], ...SHIP_STATUSES.map(x => [x.replace(' (livraison)', ''), x])])}
+        </div>
+      </div>`;
+    }
     const ORDER_STATUSES = ['En attente','Reporté','Confirmée','En préparation','En livraison','Livrée','Retournée'];
     async function changeStatusAsAdmin(table, item, st) {
       if (!isAdmin() || !item) return false;
@@ -13746,9 +13778,9 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
               <option value="">Tous les sellers (${state.leads.length})</option>
               ${(state.adminUsers || []).filter(u => u.id !== currentUser.id).map(u => `<option value="${u.id}" ${state.adminSellerFilter === u.id ? 'selected' : ''}>${escapeHtml(u.full_name || u.email)} (${state.leads.filter(l => l.sellerId === u.id).length})</option>`).join('')}
             </select>` : ''}
-            <div class="flex flex-wrap gap-1.5">
-              ${['ALL', ...LEAD_STATUSES].map(f => `<button type="button" onclick="state.leadFilter='${f}'; renderMain();" class="px-3 h-8 rounded-lg text-xs font-semibold transition ${state.leadFilter===f?'bg-[#7612E8] text-white':'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}">${f==='ALL'?'Tous':f}</button>`).join('')}
-            </div>
+            <select onchange="state.leadFilter=this.value; renderMain();" aria-label="Filtrer par statut" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">
+              ${['ALL', ...LEAD_STATUSES].map(f => `<option value="${f}" ${state.leadFilter === f ? 'selected' : ''}>${f === 'ALL' ? 'Tous les statuts' : f}</option>`).join('')}
+            </select>
           </div>
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden overflow-x-auto">
             <table class="w-full text-xs min-w-[760px]">
@@ -13853,7 +13885,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
     function submitNewLead(e) {
       e.preventDefault();
-      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value === '__other' ? document.getElementById('nl-city-other').value.trim() : document.getElementById('nl-city').value, product: (p => p ? `${p.title} — SKU : ${p.sku}` : '')(INITIAL_PRODUCTS.find(x => x.id === document.getElementById('nl-prod').value)), sellerId: currentUser?.id, qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
+      const _newLead = { id: 'LD-' + Math.floor(910 + Math.random()*89), name: document.getElementById('nl-name').value, phone: document.getElementById('nl-phone').value, country: document.getElementById('nl-country').value, city: document.getElementById('nl-city').value === '__other' ? document.getElementById('nl-city-other').value.trim() : document.getElementById('nl-city').value, product: (p => p ? `${p.title} — SKU : ${p.sku}` : '')(INITIAL_PRODUCTS.find(x => x.id === document.getElementById('nl-prod').value)), sellerId: currentUser?.id, createdAt: new Date().toISOString(), qty: Number(document.getElementById('nl-qty').value)||1, price: Number(document.getElementById('nl-price').value)||0, status: 'En attente' };
       state.leads.unshift(_newLead);
       if (sb && currentUser) {
         const _cc = COUNTRY_CODES[_newLead.country];
@@ -15336,7 +15368,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         const ownRows = q => isAdmin() ? q : q.eq('seller_id', currentUser.id);
         const { data: leadsData } = await ownRows(sb.from('leads').select('*')).order('created_at', { ascending: false });
         if (leadsData) {
-          state.leads = leadsData.map(l => ({ sellerId: l.seller_id, dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: countryName(l.country_code), city: l.city, product: l.product_name || 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
+          state.leads = leadsData.map(l => ({ sellerId: l.seller_id, createdAt: l.created_at, dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: countryName(l.country_code), city: l.city, product: l.product_name || 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
         }
         const { data: ordersData } = await ownRows(sb.from('orders').select('*')).order('created_at', { ascending: false });
         if (ordersData) {
@@ -15379,7 +15411,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       }
       if (!changed) return;
       saveState('leads', state.leads); saveState('orders', state.orders);
-      if (['leads', 'orders'].includes(state.route)) renderMain();
+      if (['leads', 'orders', 'dashboard'].includes(state.route)) renderMain();
     }
     setInterval(refreshSellerStatuses, 20000);
 
