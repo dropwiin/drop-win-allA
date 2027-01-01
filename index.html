@@ -14201,13 +14201,29 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const err = error ? error.message : '';
       const rows = (data || []).slice().reverse();
       const last = rows.length ? rows[rows.length - 1].id : 0;
-      if (err === dwChatError && last === dwMsgLast && rows.length === dwMsgs.length) return;
+      if (err === dwChatError && last === dwMsgLast && rows.length === dwMsgs.length) return updateChatBadge();
       const m = rows[rows.length - 1];
-      if (dwMsgLast !== null && m && last !== dwMsgLast && m.from_admin !== isAdmin()) showToast('Nouveau message', 'info');
+      if (dwMsgLast !== null) rows.filter(x => x.id > dwMsgLast && x.from_admin !== isAdmin()).slice(-1).forEach(x => {
+        const title = DW_CHANNELS[x.channel || 'account']?.name || 'Nouveau message';
+        showToast('🔔 ' + title, 'info');
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try { new Notification(title, { body: x.body.slice(0, 120) }); } catch (e) {}
+        }
+      });
       dwMsgs = rows; dwMsgLast = last; dwChatError = err;
       if (state.route === 'chat') drawChat();
+      updateChatBadge();
     }
     setInterval(loadMessages, 10000);
+    function updateChatBadge() {
+      const n = chatConversations().filter(c => c.unread).length;
+      const item = SIDEBAR_GROUPS.flatMap(g => g.items).find(i => i.id === 'chat');
+      if (item && (item.badge || 0) !== n) { item.badge = n; renderSidebar(); }
+    }
+    // le navigateur demande l'autorisation des notifications au premier clic
+    document.addEventListener('click', () => {
+      if (currentUser && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+    });
     function drawChat() {
       const old = document.getElementById('chat-msg-input');
       const typed = old ? old.value : '', focused = old && document.activeElement === old;
@@ -14228,7 +14244,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const admin = isAdmin();
       const make = (peer, channel) => {
         const c = DW_CHANNELS[channel];
-        const msgs = dwMsgs.filter(m => (m.channel || 'account') === channel && (m.seller_id === peer || (c.all && m.seller_id === DW_ALL && peer !== DW_ALL)));
+        const msgs = dwMsgs.filter(m => (m.channel || 'account') === channel && (c.all ? m.seller_id === DW_ALL : m.seller_id === peer));
         const last = msgs[msgs.length - 1];
         const key = `${peer}:${channel}`;
         const unread = !!last && last.from_admin !== admin && last.id > (loadSaved('chatSeen', {})[key] || 0);
@@ -14236,10 +14252,10 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         return { peer, channel, key, msgs, last, unread, title: admin ? `${seller} · ${c.name}` : c.name, ...c };
       };
       let list;
-      if (!admin) list = Object.keys(DW_CHANNELS).map(ch => make(currentUser?.id, ch));
+      if (!admin) list = Object.keys(DW_CHANNELS).map(ch => make(DW_CHANNELS[ch].all ? DW_ALL : currentUser?.id, ch));
       else {
         const keys = new Set(['officiel', 'important'].map(ch => `${DW_ALL}:${ch}`));
-        dwMsgs.filter(m => m.seller_id !== DW_ALL).forEach(m => keys.add(`${m.seller_id}:${m.channel || 'account'}`));
+        dwMsgs.filter(m => m.seller_id !== DW_ALL && !DW_CHANNELS[m.channel || 'account']?.all).forEach(m => keys.add(`${m.seller_id}:${m.channel || 'account'}`));
         if (dwPeer && dwChannel) keys.add(`${dwPeer}:${dwChannel}`);
         list = [...keys].map(k => make(...k.split(':'))).filter(c => DW_CHANNELS[c.channel]);
       }
@@ -14257,7 +14273,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const admin = isAdmin();
       const convs = chatConversations();
       const active = convs.find(c => c.peer === dwPeer && c.channel === dwChannel);
-      if (active?.last) { const seen = loadSaved('chatSeen', {}); seen[active.key] = active.last.id; saveState('chatSeen', seen); active.unread = false; }
+      if (active?.last) { const seen = loadSaved('chatSeen', {}); seen[active.key] = active.last.id; saveState('chatSeen', seen); active.unread = false; setTimeout(updateChatBadge); }
       const shown = convs.filter(c => dwTab === 'all' || (dwTab === 'unread' && c.unread) || (dwTab === 'direct' && !c.all) || (dwTab === 'news' && c.all));
       const dot = c => `<span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-white text-xs font-bold" style="background:${c.color}">${c.icon}</span>`;
       const day = m => m ? new Date(m.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : '';
@@ -14291,10 +14307,11 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
                     </div>
                   </div>`).join('')}</div>
               </div>
+              ${active.all && !admin ? '<p class="p-3 border-t border-gray-100 dark:border-gray-800 text-center text-[11px] text-gray-400">Seul l’administrateur peut écrire ici.</p>' : `
               <form onsubmit="sendChatMessage(event)" class="p-3 border-t border-gray-100 dark:border-gray-800 flex gap-2">
                 <input id="chat-msg-input" required dir="auto" placeholder="Écrire un message..." class="flex-1 h-10 px-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs" />
                 <button type="submit" class="px-4 h-10 rounded-xl bg-[#7612E8] text-white text-xs font-semibold">Envoyer</button>
-              </form>`}
+              </form>`}`}
             </div>
           </div>
         </div>`;
@@ -14303,7 +14320,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       e.preventDefault();
       const input = document.getElementById('chat-msg-input');
       const txt = input.value.trim();
-      if (!txt || !dwPeer || !dwChannel || !sb) return;
+      if (!txt || !dwPeer || !dwChannel || !sb || (DW_CHANNELS[dwChannel].all && !isAdmin())) return;
       input.value = '';
       const { error } = await sb.from('dw_messages').insert({ seller_id: dwPeer, channel: dwChannel, from_admin: isAdmin(), body: txt });
       if (error) { showToast('Message non envoyé : ' + error.message, 'error'); const el = document.getElementById('chat-msg-input'); if (el) el.value = txt; return; }
