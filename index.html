@@ -15483,19 +15483,18 @@ function envoyer() {
 
     // Le seller voit les changements de statut faits par l'admin
     async function refreshSellerStatuses() {
-      if (!sb || !currentUser || isAdmin() || document.hidden) return;
-      let changed = false;
-      for (const t of ['leads', 'orders']) {
-        const { data } = await sb.from(t).select(t === 'leads' ? 'id, status, delivered_at' : 'id, status').eq('seller_id', currentUser.id);
-        (data || []).forEach(row => {
-          const item = state[t].find(x => x.dbId === row.id);
-          const st = row.status === 'Nouveau' ? 'En attente' : row.status;
-          if (item && item.status !== st) { item.status = st; if (t === 'leads') item.deliveredAt = row.delivered_at; changed = true; }
-        });
-      }
-      if (!changed) return;
-      saveState('leads', state.leads); saveState('orders', state.orders);
-      if (['leads', 'orders', 'dashboard'].includes(state.route)) renderMain();
+      if (!sb || !currentUser || !hasAccess() || document.hidden) return;
+      let q = sb.from('leads').select('*').order('created_at', { ascending: false });
+      if (!isAdmin()) q = q.eq('seller_id', currentUser.id);
+      const { data, error } = await q;
+      if (error || !data) return;
+      const leads = data.map(l => ({ sellerId: l.seller_id, deliveredAt: l.delivered_at, createdAt: l.created_at, dbId: l.id, id: l.id.slice(0,8), name: l.customer_name, phone: l.phone, country: countryName(l.country_code), city: l.city, product: l.product_name || 'Produit COD', qty: l.quantity, price: Number(l.total_price), status: l.status === 'Nouveau' ? 'En attente' : l.status }));
+      const sign = list => list.map(l => l.dbId + l.status).sort().join();
+      if (sign(leads) === sign(state.leads)) return;
+      state.leads = leads;
+      saveState('leads', state.leads);
+      // ne pas redessiner pendant que la personne ecrit
+      if (['leads', 'orders', 'dashboard'].includes(state.route) && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) renderMain();
     }
     setInterval(refreshSellerStatuses, 20000);
 
