@@ -13679,7 +13679,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           ${pick('country', 'Pays', uniq('country').map(v => [v, COUNTRIES[v]?.name || v]))}
           ${pick('city', 'Toutes les villes', uniq('city').map(v => [v, v]))}
         </div>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${big("Chiffre d'affaires", fmtPrice(sum(settled)))}${big('Commandes livrées', count('Livré'))}${big('Taux de confirmation', pct(confirmed.length, list.length) + '%')}${big('Taux de livraison', pct(count('Livré'), confirmed.length) + '%')}</div>
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">${big("Chiffre d'affaires", fmtPrice(sum(settled)))}${big('Commandes confirmées', confirmed.length)}${big('Commandes livrées', count('Livré'))}${big('Taux de confirmation', pct(confirmed.length, list.length) + '%')}${big('Taux de livraison', pct(count('Livré'), confirmed.length) + '%')}</div>
         <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
           ${panel('Aperçu des leads', 'Total leads', list.length, CALL_STATUSES.map(x => [x, x === 'Confirmé' ? ['Confirmé', ...SHIP_STATUSES] : x]))}
           ${panel('Performance logistique', 'Total commandes confirmées', confirmed.length, [['En attente', ['Confirmé', 'Reconfirmé']], ...SHIP_STATUSES.map(x => [x.replace(' (livraison)', ''), x])])}
