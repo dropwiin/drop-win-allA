@@ -14290,6 +14290,61 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       if (r.error) { dwTokenError = r.error.message; dwTokenUser = null; } else dwToken = r.data.token;
       if (state.route === 'integrations') renderMain();
     }
+    const SHEET_SCRIPT = `const LIEN = '__LIEN__';
+
+function installer() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  sheet.getRange('A1:H1').setValues([['name','phone','city','country','product','quantity','total','envoye']]);
+  sheet.getRange('B:B').setNumberFormat('@');
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('envoyer').timeBased().everyMinutes(1).create();
+}
+
+function envoyer() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  const rows = sheet.getDataRange().getDisplayValues();
+  const keys = ['name','phone','city','country','product','quantity','total'];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (r[7] === 'OK' || !r[0] || !r[1]) continue;
+    const data = {};
+    keys.forEach((k, j) => data[k] = r[j]);
+    const res = UrlFetchApp.fetch(LIEN, { method: 'post', contentType: 'application/json', payload: JSON.stringify(data), muteHttpExceptions: true });
+    sheet.getRange(i + 1, 8).setValue(res.getResponseCode() === 200 ? 'OK' : 'Erreur ' + res.getResponseCode());
+  }
+  lock.releaseLock();
+}`;
+    function copyField(id) {
+      const el = document.getElementById(id);
+      el.select();
+      const fallback = () => document.execCommand('copy');
+      if (navigator.clipboard) navigator.clipboard.writeText(el.value).catch(fallback); else fallback();
+      showToast('Copié !', 'success');
+    }
+    function openHookGuide(key) {
+      if (!dwToken) return showToast('Lien en cours de chargement', 'info');
+      const url = `${SUPABASE_URL}/functions/v1/hook?token=${dwToken}&source=${key}`;
+      const btn = 'px-3 h-9 rounded-xl bg-[#7612E8] text-white text-xs font-semibold';
+      const field = 'w-full p-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-[11px] font-mono';
+      const copy = (id, value, label, rows) => `<textarea id="${id}" readonly dir="ltr" rows="${rows}" class="${field}">${escapeHtml(value)}</textarea><button type="button" onclick="copyField('${id}')" class="${btn}">${label}</button>`;
+      const link = copy('hg-link', url, 'Copier mon lien', 3);
+      const guides = {
+        sheet: ['Connecter Google Sheets', [
+          `<a href="https://sheets.new" target="_blank" rel="noopener" class="${btn} inline-flex items-center">Ouvrir un nouveau Google Sheet</a>`,
+          'Dans le menu : <b>Extensions → Apps Script</b>.',
+          `Effacez tout, puis collez ce code :<br>${copy('hg-script', SHEET_SCRIPT.replace('__LIEN__', url), 'Copier le code', 6)}`,
+          'Cliquez sur <b>Enregistrer</b>. En haut, choisissez <b>installer</b> puis cliquez sur <b>Exécuter</b>.',
+          'Google demande une autorisation : choisissez votre compte, puis <b>Paramètres avancés → Accéder au projet → Autoriser</b>.',
+          'C’est terminé. Chaque nouvelle ligne avec un nom et un téléphone arrive dans Prospects en une minute environ.']],
+        shopify: ['Connecter Shopify', [link, 'Shopify : <b>Paramètres → Notifications → Webhooks → Créer un webhook</b>.', 'Événement : <b>Création de commande</b>. Format : <b>JSON</b>.', 'Collez le lien, puis <b>Enregistrer</b>.']],
+        woo: ['Connecter WooCommerce', [link, '<b>WooCommerce → Réglages → Avancé → Webhooks → Ajouter</b>.', 'Statut : <b>Actif</b>. Sujet : <b>Commande créée</b>.', 'Collez le lien dans <b>URL de livraison</b>, puis enregistrez.']],
+        webhook: ['Webhook & API', [link, 'Envoyez une requête <b>POST</b> (JSON) avec : name, phone, city, country, product, quantity, total.']]
+      };
+      const [title, steps] = guides[key];
+      openAppModal(title, `<ol class="list-decimal pl-5 space-y-3 text-xs max-h-[65vh] overflow-y-auto">${steps.map(x => `<li class="space-y-2">${x}</li>`).join('')}</ol>`);
+    }
     function renderIntegrationsPage() {
       if (dwTokenUser !== currentUser?.id && !dwTokenError) loadHookToken();
       const items = [
@@ -14304,8 +14359,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${items.map(([key, name, help]) => `
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-5 space-y-3">
             <h3 class="text-sm font-bold">${name}</h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400">${help}</p>
-            <input readonly dir="ltr" onclick="this.select()" value="${dwToken ? `${SUPABASE_URL}/functions/v1/hook?token=${dwToken}&source=${key}` : 'Chargement…'}" class="w-full h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-[11px] font-mono" />
+            <button type="button" onclick="openHookGuide('${key}')" class="w-full h-9 rounded-xl bg-[#7612E8] hover:bg-[#5E0EC0] text-white text-xs font-semibold">Comment connecter</button>
           </div>`).join('')}
         </div>
         <p class="text-[11px] text-gray-400">Ce lien est personnel : ne le partagez pas.</p>
