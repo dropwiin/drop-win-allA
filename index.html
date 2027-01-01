@@ -13727,6 +13727,16 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const tile = (label, n, total) => `<div class="border border-gray-200 dark:border-gray-800 rounded-xl p-3"><p class="text-[11px] font-semibold text-gray-500 dark:text-gray-400">${label}</p><p class="mt-1"><b class="text-lg">${n}</b> <span class="text-[10px] text-gray-400">${pct(n, total)}%</span></p><div class="h-1 rounded bg-gray-100 dark:bg-gray-800 mt-2"><div class="h-1 rounded bg-[#7612E8]" style="width:${pct(n, total)}%"></div></div></div>`;
       const panel = (title, totalLabel, total, statuses) => `<div class="${card}"><h2 class="text-sm font-bold mb-3">${title}</h2><div class="rounded-xl bg-gray-100 dark:bg-gray-800 p-3 mb-3"><p class="text-xs font-bold">${totalLabel}</p><p class="text-2xl font-bold">${total}</p></div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${statuses.map(([label, st]) => tile(label, count(st), total)).join('')}</div></div>`;
       const big = (label, value) => `<div class="${card}"><p class="text-xs text-gray-500">${label}</p><p class="text-2xl font-bold mt-2">${value}</p></div>`;
+      const top = [...new Set(list.map(l => l.product).filter(Boolean))].map(name => {
+        const own = list.filter(l => l.product === name);
+        const conf = own.filter(l => CONFIRMED_STATUSES.includes(l.status)).length;
+        const liv = own.filter(l => l.status === 'Livré').length;
+        return { name, leads: own.length, conf, liv, tc: pct(conf, own.length), tl: pct(liv, conf) };
+      }).sort((a, b) => b.liv - a.liv || b.conf - a.conf || b.leads - a.leads);
+      const topTable = `<div class="${card} overflow-x-auto"><h2 class="text-sm font-bold">Top Produits</h2><p class="text-[11px] text-gray-400 mb-3">Performance des produits sur la période</p>
+        <table class="w-full text-xs min-w-[720px]"><thead class="text-[11px] uppercase text-gray-400"><tr>${['#', 'Produit', 'Leads', 'Confirmé', 'Livré', 'Taux confirmation', 'Taux livraison', 'Score'].map(h => `<th class="text-left px-2 py-2">${h}</th>`).join('')}</tr></thead>
+        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">${top.map((r, i) => `<tr><td class="px-2 py-2 font-bold">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td class="px-2 py-2 font-semibold">${escapeHtml(r.name)}</td><td class="px-2 py-2">${r.leads}</td><td class="px-2 py-2">${r.conf}</td><td class="px-2 py-2">${r.liv}</td><td class="px-2 py-2">${r.tc}%</td><td class="px-2 py-2">${r.tl}%</td><td class="px-2 py-2 font-bold text-[#7612E8]">${Math.round((r.tc + r.tl) / 2)}</td></tr>`).join('')}</tbody></table>
+        ${top.length ? '' : '<p class="text-center text-xs text-gray-400 py-6">Aucun produit sur la période.</p>'}</div>`;
       return `<div class="space-y-4 mb-5">
         <div class="flex flex-wrap gap-2">
           <select onchange="dash.days=this.value; renderMain();" aria-label="Période" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold">${[['7','7 derniers jours'],['30','30 derniers jours'],['','Toute la période']].map(([v, t]) => `<option value="${v}" ${dash.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -13739,6 +13749,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           ${panel('Aperçu des leads', 'Total leads', list.length, CALL_STATUSES.map(x => [x, x]))}
           ${panel('Performance logistique', 'Total commandes confirmées', confirmed.length, [['En attente', 'Confirmé'], ['Reconfirmé', 'Reconfirmé'], ...SHIP_STATUSES.map(x => [x.replace(' (livraison)', ''), x])])}
         </div>
+        ${topTable}
       </div>`;
     }
     const ORDER_STATUSES = ['En attente','Reporté','Confirmée','En préparation','En livraison','Livrée','Retournée'];
