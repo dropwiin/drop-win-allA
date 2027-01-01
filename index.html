@@ -876,7 +876,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         items: [
           { id: 'dashboard', label: 'Tableau de bord', icon: 'layout' },
           { id: 'leads', label: 'Prospects', icon: 'users' },
-          { id: 'orders', label: 'Commandes', icon: 'shopping-bag', badge: 2 },
+          { id: 'orders', label: 'Commandes', icon: 'shopping-bag' },
           { id: 'products', label: 'Produits', icon: 'box' },
           { id: 'stores', label: 'Boutiques', icon: 'store' },
           { id: 'customer-stock', label: 'Stock clients', icon: 'layers' },
@@ -13625,7 +13625,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
                   <tr><th class="text-left px-5 py-2.5">ID</th><th class="text-left px-5 py-2.5">Client</th><th class="text-left px-5 py-2.5">Produit</th><th class="text-left px-5 py-2.5">Statut</th><th class="text-right px-5 py-2.5">Montant</th></tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                  ${state.orders.slice(0,4).map(o => `
+                  ${confirmedOrders().slice(0,4).map(o => `
                     <tr class="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
                       <td class="px-5 py-3 font-mono font-semibold text-xs">${o.id}</td>
                       <td class="px-5 py-3 text-xs font-medium">${escapeHtml(o.customer)}</td>
@@ -13651,7 +13651,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
       const mine = state.leads.filter(l => !isAdmin() || !state.adminSellerFilter || l.sellerId === state.adminSellerFilter);
       const since = dash.days ? Date.now() - Number(dash.days) * 864e5 : 0;
       const list = mine.filter(l => (!l.createdAt || Date.parse(l.createdAt) >= since) && (!dash.product || l.product === dash.product) && (!dash.country || l.country === dash.country) && (!dash.city || l.city === dash.city));
-      const count = st => list.filter(l => l.status === st).length;
+      const count = st => list.filter(l => [].concat(st).includes(l.status)).length;
       const pct = (n, t) => t ? Math.round(n * 100 / t) : 0;
       const sum = arr => arr.reduce((a, l) => a + (Number(l.price) || 0), 0);
       const confirmed = list.filter(l => CONFIRMED_STATUSES.includes(l.status));
@@ -13683,8 +13683,8 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
         </div>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${big("Chiffre d'affaires", fmtPrice(sum(settled)))}${big('Commandes livrées', count('Livré'))}${big('Taux de confirmation', pct(confirmed.length, list.length) + '%')}${big('Taux de livraison', pct(count('Livré'), confirmed.length) + '%')}</div>
         <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          ${panel('Aperçu des leads', 'Total leads', list.length, CALL_STATUSES.map(x => [x, x]))}
-          ${panel('Performance logistique', 'Total commandes confirmées', confirmed.length, [['En attente', 'Confirmé'], ['Reconfirmé', 'Reconfirmé'], ...SHIP_STATUSES.map(x => [x.replace(' (livraison)', ''), x])])}
+          ${panel('Aperçu des leads', 'Total leads', list.length, CALL_STATUSES.map(x => [x, x === 'Confirmé' ? ['Confirmé', ...SHIP_STATUSES] : x]))}
+          ${panel('Performance logistique', 'Total commandes confirmées', confirmed.length, [['En attente', ['Confirmé', 'Reconfirmé']], ...SHIP_STATUSES.map(x => [x.replace(' (livraison)', ''), x])])}
         </div>
         ${topTable}
       </div>`;
@@ -13714,7 +13714,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     function renderLeadsPage() {
       const list = state.leads.filter(l =>
         (!isAdmin() || !state.adminSellerFilter || l.sellerId === state.adminSellerFilter) &&
-        (state.leadFilter === 'ALL' || l.status === state.leadFilter) &&
+        (state.leadFilter === 'ALL' || callStatus(l.status) === state.leadFilter) &&
         (!state.leadSearch.trim() || l.name.toLowerCase().includes(state.leadSearch.toLowerCase()) || l.product.toLowerCase().includes(state.leadSearch.toLowerCase()))
       );
       return `
@@ -13727,7 +13727,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
               ${(state.adminUsers || []).filter(u => u.id !== currentUser.id).map(u => `<option value="${u.id}" ${state.adminSellerFilter === u.id ? 'selected' : ''}>${escapeHtml(u.full_name || u.email)} (${state.leads.filter(l => l.sellerId === u.id).length})</option>`).join('')}
             </select>` : ''}
             <select onchange="state.leadFilter=this.value; renderMain();" aria-label="Filtrer par statut" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">
-              ${['ALL', ...LEAD_STATUSES].map(f => `<option value="${f}" ${state.leadFilter === f ? 'selected' : ''}>${f === 'ALL' ? 'Tous les statuts' : f}</option>`).join('')}
+              ${['ALL', ...CALL_STATUSES].map(f => `<option value="${f}" ${state.leadFilter === f ? 'selected' : ''}>${f === 'ALL' ? 'Tous les statuts' : f}</option>`).join('')}
             </select>
           </div>
           <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden overflow-x-auto">
@@ -13746,8 +13746,8 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
                     <td class="px-4 py-3 text-right font-bold">${fmtPrice(l.price)}</td>
                     <td class="px-4 py-3">
                       ${isAdmin() ? `<select onchange="updateLeadStatus('${l.id}', this.value)" class="h-8 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">
-                        ${LEAD_STATUSES.map(st => `<option ${l.status===st?'selected':''}>${st}</option>`).join('')}
-                      </select>` : statusBadge(l.status)}
+                        ${CALL_STATUSES.map(st => `<option ${callStatus(l.status)===st?'selected':''}>${st}</option>`).join('')}
+                      </select>` : statusBadge(callStatus(l.status))}
                     </td>
                   </tr>`).join('')}
               </tbody>
@@ -13846,49 +13846,40 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
     }
 
     // 3. ORDERS (Commandes)
+    const callStatus = st => SHIP_STATUSES.includes(st) ? 'Confirmé' : st;
+    const shipStatus = st => (st === 'Confirmé' || st === 'Reconfirmé') ? 'En attente' : st.replace(' (livraison)', '');
+    function confirmedOrders() {
+      return state.leads
+        .filter(l => CONFIRMED_STATUSES.includes(l.status) && (!isAdmin() || !state.adminSellerFilter || l.sellerId === state.adminSellerFilter))
+        .map(l => ({ ...l, customer: l.name, amount: l.price, raw: l.status, status: shipStatus(l.status) }));
+    }
     function renderOrdersPage() {
-      const list = state.orders.filter(o =>
+      const q = state.orderSearch.trim().toLowerCase();
+      const all = confirmedOrders();
+      const list = all.filter(o =>
         (state.orderFilter === 'ALL' || o.status === state.orderFilter) &&
         (state.orderCountry === 'ALL' || countryName(o.country) === state.orderCountry) &&
-        (!state.orderSearch.trim() || o.id.toLowerCase().includes(state.orderSearch.toLowerCase()) || o.customer.toLowerCase().includes(state.orderSearch.toLowerCase()))
-      );
-      return `
-        <div class="space-y-5 animate-fade-in">
-          ${pageHeader('Commandes', 'Suivi complet des commandes confirmées, expédiées et encaissées', `<button type="button" onclick="openNewOrderModal()" class="px-4 h-9 rounded-xl bg-[#7612E8] hover:bg-[#5E0EC0] text-white text-xs font-semibold transition">+ Nouvelle commande</button>`)}
-          <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-between">
-            <input type="text" value="${escapeHtml(state.orderSearch)}" oninput="state.orderSearch=this.value; renderMain();" placeholder="Rechercher #ID ou client..." class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-[#7612E8]/30" />
-            <select onchange="state.orderCountry=this.value; renderMain();" aria-label="Filtrer par pays" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold w-full sm:w-56">
-              <option value="ALL">🌍 Tous les pays</option>
-              ${Object.keys(COUNTRIES).map(k => `<option value="${escapeHtml(k)}" ${state.orderCountry===k?'selected':''}>${COUNTRIES[k].flag} ${COUNTRIES[k].label}</option>`).join('')}
-            </select>
-            <div class="flex flex-wrap gap-1.5">
-              ${['ALL', ...ORDER_STATUSES].map(f => `<button type="button" onclick="state.orderFilter='${f}'; renderMain();" class="px-3 h-8 rounded-lg text-xs font-semibold transition ${state.orderFilter===f?'bg-[#7612E8] text-white':'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}">${f==='ALL'?'Toutes':f}</button>`).join('')}
-            </div>
-          </div>
-          <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden overflow-x-auto">
-            <table class="w-full text-xs min-w-[780px]">
-              <thead class="bg-gray-50 dark:bg-gray-800/60 text-[11px] font-bold uppercase text-gray-400">
-                <tr><th class="text-left px-4 py-3">Commande</th><th class="text-left px-4 py-3">Client</th><th class="text-left px-4 py-3">Produit</th><th class="text-left px-4 py-3">Pays</th><th class="text-right px-4 py-3">Montant COD</th><th class="text-right px-4 py-3">Profit est.</th><th class="text-left px-4 py-3">Statut</th></tr>
-              </thead>
-              <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                ${list.map(o => `
-                  <tr class="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
-                    <td class="px-4 py-3 font-mono font-semibold text-[#7612E8] dark:text-purple-400">${o.id}</td>
-                    <td class="px-4 py-3"><p class="font-semibold">${escapeHtml(o.customer)}</p><p class="text-[11px] text-gray-400">${escapeHtml(o.city)}</p></td>
-                    <td class="px-4 py-3 truncate max-w-[200px]">${escapeHtml(o.product)}</td>
-                    <td class="px-4 py-3">${COUNTRIES[o.country]?.flag || '🌍'} ${o.country}</td>
-                    <td class="px-4 py-3 text-right font-bold">${fmtPrice(o.amount)}</td>
-                    <td class="px-4 py-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">+${fmtPrice(o.profit)}</td>
-                    <td class="px-4 py-3">
-                      ${isAdmin() ? `<select onchange="updateOrderStatus('${o.id}', this.value)" class="h-8 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold">
-                        ${ORDER_STATUSES.map(st => `<option ${o.status===st?'selected':''}>${st}</option>`).join('')}
-                      </select>` : statusBadge(o.status)}
-                    </td>
-                  </tr>`).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>`;
+        (!q || o.id.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q)));
+      const field = 'h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold';
+      const filters = ['ALL', 'En attente', ...SHIP_STATUSES.map(x => x.replace(' (livraison)', ''))];
+      return `<div class="space-y-5 animate-fade-in">
+        ${pageHeader('Commandes', 'Suivi complet des commandes confirmées, expédiées et encaissées', '')}
+        <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex flex-wrap gap-3">
+          <input type="text" value="${escapeHtml(state.orderSearch)}" oninput="state.orderSearch=this.value; renderMain();" placeholder="Rechercher #ID ou client..." class="${field} w-full sm:w-64" />
+          <select onchange="state.orderCountry=this.value; renderMain();" aria-label="Filtrer par pays" class="${field}"><option value="ALL">🌍 Tous les pays</option>${Object.keys(COUNTRIES).map(k => `<option value="${escapeHtml(countryName(k))}" ${state.orderCountry === countryName(k) ? 'selected' : ''}>${COUNTRIES[k].flag} ${COUNTRIES[k].label}</option>`).join('')}</select>
+          <select onchange="state.orderFilter=this.value; renderMain();" aria-label="Filtrer par statut" class="${field}">${filters.map(f => `<option value="${f}" ${state.orderFilter === f ? 'selected' : ''}>${f === 'ALL' ? 'Tous les statuts' : f}</option>`).join('')}</select>
+          ${isAdmin() ? `<select onchange="state.adminSellerFilter=this.value; renderMain();" aria-label="Filtrer par seller" class="${field}"><option value="">Tous les sellers</option>${(state.adminUsers || []).filter(u => u.id !== currentUser.id).map(u => `<option value="${u.id}" ${state.adminSellerFilter === u.id ? 'selected' : ''}>${escapeHtml(u.full_name || u.email)}</option>`).join('')}</select>` : ''}
+        </div>
+        <div class="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-x-auto">
+          <table class="w-full text-xs min-w-[780px]"><thead class="text-[11px] font-bold uppercase text-gray-400"><tr>${['ID', ...(isAdmin() ? ['Seller'] : []), 'Client', 'Ville / Pays', 'Produit', 'Qté', 'Montant', 'Statut'].map(h => `<th class="text-left px-4 py-3">${h}</th>`).join('')}</tr></thead>
+          <tbody class="divide-y divide-gray-100 dark:divide-gray-800">${list.map(o => `<tr>
+            <td class="px-4 py-3 font-mono font-semibold">${o.id}</td>${isAdmin() ? `<td class="px-4 py-3 font-semibold">${escapeHtml(sellerName(o.sellerId))}</td>` : ''}
+            <td class="px-4 py-3"><p class="font-semibold">${escapeHtml(o.customer)}</p><p class="text-[11px] text-gray-400">${escapeHtml(o.phone)}</p></td>
+            <td class="px-4 py-3">${COUNTRIES[o.country]?.flag || '🌍'} ${escapeHtml(o.city)}</td>
+            <td class="px-4 py-3">${escapeHtml(o.product)}</td><td class="px-4 py-3">${o.qty}</td><td class="px-4 py-3 font-bold">${fmtPrice(o.amount)}</td>
+            <td class="px-4 py-3">${isAdmin() ? `<select onchange="updateLeadStatus('${o.id}', this.value)" class="${field}"><option value="Confirmé" ${o.status === 'En attente' ? 'selected' : ''}>En attente</option>${SHIP_STATUSES.map(x => `<option value="${x}" ${o.raw === x ? 'selected' : ''}>${x.replace(' (livraison)', '')}</option>`).join('')}</select>` : statusBadge(o.status)}</td></tr>`).join('')}</tbody></table>
+          ${list.length ? '' : '<p class="text-center text-xs text-gray-400 py-6">Aucune commande confirmée.</p>'}
+        </div></div>`;
     }
     async function updateOrderStatus(id, st) {
       const o = state.orders.find(x => x.id === id);
@@ -14816,7 +14807,7 @@ i.oninput=run;b.forEach(x=>x.onclick=()=>{c=x.dataset.c;run()});run()})();</scri
           ${pageHeader('Compte de ' + escapeHtml(user.full_name || 'Vendeur'), escapeHtml(user.email || '') + (user.phone ? ' · ' + escapeHtml(user.phone) : '') + ' · Solde : ' + fmtPrice(Number(user.wallet_balance) || 0), `<button type="button" onclick="closeSellerAccount()" class="px-4 h-9 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold">← Retour aux comptes</button>`)}
           ${loading ? '<p class="text-xs text-gray-400">Chargement...</p>'
             : (error ? `<p class="text-xs text-red-600">${escapeHtml(error)}</p>` : '')
-            + table('leads', 'Prospects', leads, LEAD_STATUSES) + table('orders', 'Commandes', orders, ORDER_STATUSES) + renderSellerExtras(user, imports, sourcing, tickets)}
+            + table('leads', 'Prospects', leads, LEAD_STATUSES) + renderSellerExtras(user, imports, sourcing, tickets)}
         </div>`;
     }
 
